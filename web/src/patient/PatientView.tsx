@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Lang } from '../../../engine/extract';
 import { type Effect, type Event, type MachineState, initialState, step } from '../../../engine/machine';
+import mockBrief from '../../../shared/mockBrief.json';
 import { PATIENT_APPOINTMENT_ID } from '../../../shared/seed';
 import type { DemoState, IntakeStatus, LocationState } from '../../../shared/types';
 import './patient.css';
@@ -8,6 +9,55 @@ import { LANG_CODES, LANG_NAMES, VoiceIO, voiceSupport, voicesAvailable } from '
 
 // Dev A: the patient screen is a waveform and one button, with no words (v4 2.1).
 // Beside it, outside the "phone", are the demo aids: typed input, second-voice button, captions.
+
+const KOLAM_COLS = 4;
+const KOLAM_ROWS = 5;
+
+/**
+ * A closed sikku kolam line for a cols x rows dot grid (cols and rows coprime gives one line).
+ * Dots sit at odd lattice points; the line travels diagonally through even-sum points, reflecting
+ * off the border, then is smoothed so each turn becomes a loop around an outer dot.
+ */
+function kolamPath(cols: number, rows: number): [number, number][] {
+  const W = 2 * cols;
+  const H = 2 * rows;
+  const raw: [number, number][] = [];
+  const seen = new Set<string>();
+  let x = 0;
+  let y = 1;
+  let dx = 1;
+  let dy = 1;
+  for (let i = 0; i < 4 * W * H; i++) {
+    const state = `${x},${y},${dx},${dy}`;
+    if (seen.has(state)) break; // the line has closed on itself
+    seen.add(state);
+    raw.push([x, y]);
+    let nx = x + dx;
+    let ny = y + dy;
+    if (nx < 0 || nx > W) {
+      dx = -dx;
+      nx = x + dx;
+    }
+    if (ny < 0 || ny > H) {
+      dy = -dy;
+      ny = y + dy;
+    }
+    x = nx;
+    y = ny;
+  }
+  // Chaikin smoothing, three rounds, keeps the line clear of the dots and rounds every turn.
+  let pts = raw;
+  for (let r = 0; r < 3; r++) {
+    const next: [number, number][] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      next.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]);
+    }
+    pts = next;
+  }
+  return pts;
+}
 
 const LOCATION_LANG: Record<LocationState, Lang> = { UP: 'hi', TN: 'ta', WB: 'bn', MH: 'mr', unknown: 'hi' };
 type Mode = 'idle' | 'speaking' | 'listening' | 'thinking' | 'paused' | 'busy';
@@ -229,10 +279,17 @@ export default function PatientView() {
     return () => clearInterval(t);
   }, [dispatch]);
 
-  // Waveform: live mic while listening, a soft wave while speaking, flat when idle, frozen when paused.
+  // The waveform is a kolam: one unbroken sikku line weaving between a pulli dot grid, built as a
+  // mirror curve (the line runs diagonally between the dots and turns at the border, so it never
+  // touches a dot). The app's voice draws it on stroke by stroke; her voice makes the same line ripple.
   useEffect(() => {
     let raf = 0;
-    let phaseT = 0;
+    let t = 0;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const path = kolamPath(KOLAM_COLS, KOLAM_ROWS);
+    let lastMode: Mode = 'idle';
+    let since = performance.now();
+    let level = 0;
     const draw = () => {
       raf = requestAnimationFrame(draw);
       const c = canvas.current;
@@ -240,25 +297,89 @@ export default function PatientView() {
       if (!c || !v) return;
       const m = modeRef.current;
       if (m === 'paused') return;
+      if (m !== lastMode) {
+        lastMode = m;
+        since = performance.now();
+      }
+      const elapsed = (performance.now() - since) / 1000;
       const g = c.getContext('2d');
       if (!g) return;
-      const { width: w, height: h } = c;
-      g.clearRect(0, 0, w, h);
-      g.lineWidth = 4;
-      g.lineCap = 'round';
-      g.strokeStyle = m === 'speaking' ? '#7c5cc4' : m === 'listening' ? '#2f9e6e' : m === 'thinking' ? '#8fb7a4' : '#b8b2c6';
-      g.beginPath();
-      const data = m === 'listening' || m === 'thinking' ? v.wave() : null;
-      phaseT += 0.08;
-      for (let x = 0; x <= w; x += 4) {
-        let y = h / 2;
-        if (data) y += data[Math.floor((x / w) * (data.length - 1))] * h * 1.6;
-        else if (m === 'speaking') y += Math.sin(x / 18 + phaseT) * Math.sin(x / 90 + phaseT / 3) * h * 0.28;
-        else if (m === 'thinking' || m === 'busy') y += Math.sin(x / 30 + phaseT) * 3;
-        if (x === 0) g.moveTo(x, y);
-        else g.lineTo(x, y);
+      const dpr = window.devicePixelRatio || 1;
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      if (c.width !== Math.round(w * dpr)) {
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(h * dpr);
       }
-      g.stroke();
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, h);
+      // Half the dot spacing is one lattice unit; the box is 2*cols by 2*rows units.
+      const unit = Math.min(w / (2 * KOLAM_COLS + 1), h / (2 * KOLAM_ROWS + 1));
+      const ox = (w - 2 * KOLAM_COLS * unit) / 2;
+      const oy = (h - 2 * KOLAM_ROWS * unit) / 2;
+      const X = (x: number) => ox + x * unit;
+      const Y = (y: number) => oy + y * unit;
+
+      for (let i = 0; i < KOLAM_COLS; i++) {
+        for (let j = 0; j < KOLAM_ROWS; j++) {
+          g.beginPath();
+          g.arc(X(2 * i + 1), Y(2 * j + 1), m === 'idle' ? 3 : 3.5, 0, Math.PI * 2);
+          g.fillStyle = m === 'idle' ? '#a9b0a5' : '#24201f';
+          g.fill();
+        }
+      }
+      if (!reduced) t += 1 / 60;
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      const n = path.length;
+      const stroke = (count: number, offset: (k: number) => [number, number]) => {
+        g.beginPath();
+        for (let k = 0; k <= count; k++) {
+          const p = path[k % n];
+          const [dx, dy] = offset(k % n);
+          if (k === 0) g.moveTo(X(p[0]) + dx, Y(p[1]) + dy);
+          else g.lineTo(X(p[0]) + dx, Y(p[1]) + dy);
+        }
+        g.stroke();
+      };
+      const still = () => [0, 0] as [number, number];
+
+      if (m === 'idle') {
+        g.strokeStyle = 'rgba(126, 47, 34, 0.16)';
+        g.lineWidth = 2;
+        stroke(n, still);
+      } else if (m === 'speaking' || m === 'thinking' || m === 'busy') {
+        // The faint whole kolam, and the line being drawn over it without lifting the hand.
+        g.strokeStyle = 'rgba(126, 47, 34, 0.18)';
+        g.lineWidth = 2.5;
+        stroke(n, still);
+        // Speaking draws the kolam once from the first dot and then holds it complete;
+        // the silent think wait redraws it slowly, again and again.
+        const fraction = m === 'speaking' ? Math.min(1, elapsed / 4) : (elapsed % 14) / 14;
+        const drawn = reduced ? n : Math.floor(fraction * n);
+        g.strokeStyle = m === 'speaking' ? '#7e2f22' : '#8b6b62';
+        g.lineWidth = 3.5;
+        stroke(drawn, still);
+      } else if (m === 'listening') {
+        // Her voice: the same line, rippling as loudly as she speaks.
+        const data = v.wave();
+        let rms = 0;
+        if (data) {
+          for (let i = 0; i < data.length; i += 4) rms += data[i] * data[i];
+          rms = Math.sqrt(rms / (data.length / 4));
+        }
+        level = level * 0.8 + Math.min(1, rms * 12) * 0.2;
+        const amp = (0.06 + level * 0.4) * unit;
+        g.strokeStyle = '#2b3a67';
+        g.lineWidth = 3;
+        stroke(n, (k) => {
+          const a = Math.sin(k * 0.35 - t * 9) * amp;
+          const p = path[k];
+          const q = path[(k + 1) % n];
+          const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+          return [(-(q[1] - p[1]) / len) * a, ((q[0] - p[0]) / len) * a];
+        });
+      }
     };
     draw();
     return () => cancelAnimationFrame(raf);
@@ -316,7 +437,7 @@ export default function PatientView() {
     <section className="patient">
       <div className="phone" aria-label="Patient screen">
         <div className="phone__notch" />
-        <canvas ref={canvas} className="phone__wave" width={300} height={140} aria-hidden="true" />
+        <canvas ref={canvas} className="phone__wave" aria-hidden="true" />
         <button type="button" className={`mic mic--${mode}`} aria-label={buttonLabel} onClick={onTap} disabled={mode === 'busy'}>
           <MicIcon mode={mode} />
         </button>
@@ -358,10 +479,24 @@ export default function PatientView() {
           <button type="button" onClick={() => dispatch({ type: 'secondVoice' })} disabled={mode === 'idle' || mode === 'paused'}>
             Simulate second voice
           </button>
-          <label className="check">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const res = await postJson('/api/intake/approve', mockBrief);
+                caption({ who: 'note', text: res.ok ? 'Sample brief (shared/mockBrief.json) sent to Dr. Rao.' : `Sample brief not sent (${res.status}): too late, or already unlocked.` });
+              } catch {
+                caption({ who: 'note', text: 'Sample brief not sent: server unreachable.' });
+              }
+            }}
+            disabled={mode !== 'idle'}
+          >
+            Send sample brief
+          </button>
+          <label className="aids__check">
             <input type="checkbox" checked={autoPause} onChange={(e) => setAutoPause(e.target.checked)} /> Auto-pause on another voice
           </label>
-          <label className="check">
+          <label className="aids__check">
             <input type="checkbox" checked={showCaptions} onChange={(e) => setShowCaptions(e.target.checked)} /> Captions
           </label>
         </div>
@@ -379,7 +514,7 @@ export default function PatientView() {
         )}
         <p className="aids__hint">
           Try: <code>haan</code> → <code>teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai</code> → <code>badh raha hai, ghar ka nuskha kiya, paani peela sa hai</code> →{' '}
-          <code>soch leti hoon</code> → <code>bas</code> → <code>nahi</code> → <code>do mahine, teen hafte nahi</code> → <code>haan</code>. Commands: <code>ruko</code>, <code>dobara</code>, <code>band karo</code>.
+          <code>soch leti hoon</code> → <code>bas</code> → <code>nahi</code> → <code>do mahine, teen hafte nahi</code> → <code>haan</code>. Commands: <code>ruko</code>, <code>dobara</code>, <code>band&nbsp;karo</code>
         </p>
       </aside>
     </section>

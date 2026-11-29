@@ -1,78 +1,120 @@
-/* Dev A: patient screen (a phone with a waveform and one button) plus the demo aids beside it. */
+/* Dev A: patient screen (a phone with a kolam waveform and one button) plus the demo aids beside it.
+   Same world as the doctor view: red-oxide, lime-wash, soot ink, indigo for her voice. */
+
+main:has(> .patient) { max-width: 1120px; padding: 28px 24px; }
+
 .patient {
   display: grid;
-  grid-template-columns: auto minmax(280px, 1fr);
-  gap: 28px;
+  grid-template-columns: auto minmax(300px, 520px);
+  gap: 40px;
   align-items: start;
   justify-content: center;
-  padding-top: 8px;
+  color: #24201f;
+  font-family: "Mukta", "Noto Sans Devanagari", "Segoe UI", system-ui, sans-serif;
 }
-@media (max-width: 760px) { .patient { grid-template-columns: 1fr; justify-items: center; } }
+@media (max-width: 820px) {
+  main:has(> .patient) { padding: 20px 16px; }
+  .patient { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 24px; }
+  .aids { width: 100%; }
+}
 
+/* ---------- the phone: no words ---------- */
 .phone {
   width: 320px;
-  height: 600px;
-  border-radius: 44px;
-  background: linear-gradient(180deg, #fbf9ff 0%, #f1ecfa 100%);
-  border: 10px solid #1d1b22;
-  box-shadow: 0 18px 40px rgb(40 20 80 / 0.18);
+  height: 640px;
+  border-radius: 46px;
+  background: #f2f4f1;
+  border: 11px solid #24201f;
+  box-shadow: 0 24px 48px rgb(36 32 31 / 0.22), 0 2px 6px rgb(36 32 31 / 0.18);
   display: grid;
-  grid-template-rows: 40px 1fr auto 80px;
+  grid-template-rows: 36px 1fr 200px;
   justify-items: center;
   align-items: center;
-  position: relative;
+  overflow: hidden;
 }
-.phone__notch { width: 110px; height: 22px; border-radius: 0 0 14px 14px; background: #1d1b22; align-self: start; }
-.phone__wave { width: 280px; height: 130px; grid-row: 2; }
+.phone__notch { width: 104px; height: 22px; border-radius: 0 0 14px 14px; background: #24201f; align-self: start; }
+.phone__wave { width: 270px; height: 270px; }
 
 .mic {
-  grid-row: 3;
-  width: 132px;
-  height: 132px;
+  width: 128px;
+  height: 128px;
   border-radius: 50%;
   border: 0;
-  color: #fff;
-  background: #4b2e83;
+  color: #f6ede6;
+  background: #7e2f22;
   cursor: pointer;
   display: grid;
   place-items: center;
-  box-shadow: 0 10px 24px rgb(75 46 131 / 0.35);
-  transition: background 0.25s, transform 0.15s;
+  box-shadow: 0 10px 22px rgb(94 34 25 / 0.32);
+  transition: background 0.25s ease-out, transform 0.15s ease-out, box-shadow 0.25s ease-out;
 }
 .mic:active { transform: scale(0.96); }
-.mic:focus-visible { outline: 4px solid #b9a6e6; outline-offset: 4px; }
-.mic:disabled { cursor: wait; opacity: 0.85; }
-.mic--speaking { background: #7c5cc4; animation: breathe 1.6s ease-in-out infinite; }
-.mic--listening { background: #2f9e6e; box-shadow: 0 0 0 0 rgb(47 158 110 / 0.5); animation: ring 1.8s ease-out infinite; }
-.mic--thinking { background: #6fa58c; }
-.mic--paused { background: #8a8599; }
-.mic--busy { background: #5f4a8f; }
+.mic:focus-visible { outline: 4px solid #e3a21a; outline-offset: 5px; }
+.mic:disabled { cursor: progress; }
+.mic--speaking { background: #5e2219; animation: breathe 1.8s ease-in-out infinite; }
+.mic--listening { background: #2b3a67; box-shadow: 0 0 0 0 rgb(43 58 103 / 0.45); animation: ring 1.8s ease-out infinite; }
+.mic--thinking { background: #59658a; }
+.mic--paused { background: #6e6763; box-shadow: none; }
+.mic--busy { background: #5e2219; opacity: 0.85; }
 
-@keyframes breathe { 50% { transform: scale(1.04); } }
-@keyframes ring { 0% { box-shadow: 0 0 0 0 rgb(47 158 110 / 0.45); } 100% { box-shadow: 0 0 0 26px rgb(47 158 110 / 0); } }
+@keyframes breathe { 50% { transform: scale(1.035); } }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 rgb(43 58 103 / 0.4); } 100% { box-shadow: 0 0 0 24px rgb(43 58 103 / 0); } }
 @media (prefers-reduced-motion: reduce) { .mic--speaking, .mic--listening { animation: none; } }
 
-.aids { background: #fff; border: 1px solid #e3e0ea; border-radius: 14px; padding: 16px 18px; display: grid; gap: 12px; max-width: 520px; text-align: left; }
-.aids h2 { margin: 0; font-size: 1rem; }
-.aids__note, .aids__hint { margin: 0; color: #625d6e; font-size: 0.85rem; line-height: 1.5; }
-.aids__hint code { background: #f3f0f8; padding: 1px 5px; border-radius: 4px; font-size: 0.8rem; }
-.aids__status { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 0.9rem; }
-.aids__status dt { color: #625d6e; }
+/* ---------- demo aids: a plain tool beside the phone ---------- */
+.aids {
+  background: #fbfcfa;
+  border: 1px solid #d6dbd2;
+  border-radius: 8px;
+  padding: 20px 22px;
+  display: grid;
+  gap: 16px;
+  text-align: left;
+  box-shadow: 0 1px 2px rgb(36 32 31 / 0.05);
+  min-width: 0;
+}
+.aids h2 { margin: 0; font-size: 1.15rem; font-weight: 700; }
+.aids__note { margin: -10px 0 0; color: #4f4946; font-size: 0.9rem; }
+.aids__hint { margin: 0; color: #4f4946; font-size: 0.85rem; line-height: 1.6; }
+.aids__hint code { background: #e7ebe5; padding: 1px 6px; border-radius: 4px; font-size: 0.8rem; font-family: inherit; }
+
+.aids__status { display: grid; grid-template-columns: 56px 1fr; gap: 6px 14px; margin: 0; font-size: 0.95rem; padding: 12px 14px; background: #f2f4f1; border-radius: 6px; }
+.aids__status dt { color: #4f4946; }
 .aids__status dd { margin: 0; font-weight: 600; }
-.aids button { font: inherit; font-size: 0.9rem; border: 1px solid #cfcad8; background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-.aids button:disabled { opacity: 0.5; cursor: default; }
-.aids button:focus-visible, .typed input:focus-visible { outline: 3px solid #b9a6e6; outline-offset: 2px; }
+
+.aids button {
+  font: inherit;
+  font-size: 0.92rem;
+  border: 1px solid #b9bfb5;
+  background: #fbfcfa;
+  color: #24201f;
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease-out, background 0.15s ease-out;
+}
+.aids button:hover:not(:disabled) { border-color: #7e2f22; }
+.aids button:disabled { color: #8d948a; border-color: #d6dbd2; cursor: not-allowed; }
+.aids button:focus-visible, .typed input:focus-visible, .aids__check input:focus-visible { outline: 2px solid #2b3a67; outline-offset: 2px; }
 .aids__row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
-.check { display: flex; gap: 6px; align-items: center; font-size: 0.85rem; }
+.aids__check { display: flex; gap: 6px; align-items: center; font-size: 0.9rem; }
+.aids__check input { accent-color: #7e2f22; }
 
 .typed { display: grid; gap: 6px; }
-.typed label { font-size: 0.85rem; color: #625d6e; }
+.typed label { font-size: 0.9rem; color: #4f4946; }
 .typed__row { display: flex; gap: 8px; }
-.typed input { flex: 1; font: inherit; padding: 8px 10px; border: 1px solid #cfcad8; border-radius: 8px; min-width: 0; }
+.typed input { flex: 1; font: inherit; padding: 9px 12px; border: 1px solid #b9bfb5; border-radius: 6px; min-width: 0; background: #fff; color: #24201f; }
+.typed input::placeholder { color: #6e6763; }
+.typed input:disabled { background: #f2f4f1; }
+.aids .typed button[type='submit'] { background: #7e2f22; color: #f6ede6; border-color: #7e2f22; font-weight: 700; }
+.aids .typed button[type='submit']:disabled { background: #e7ebe5; color: #8d948a; border-color: #d6dbd2; }
 
-.captions { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 340px; overflow-y: auto; }
-.cap { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: #f7f5fb; font-size: 0.92rem; }
-.cap--her { background: #eaf6f0; }
-.cap--note { background: #fff6e8; font-size: 0.85rem; }
-.cap__who { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: #625d6e; font-weight: 700; }
-.cap__en { color: #625d6e; font-size: 0.85rem; }
+.captions { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; max-height: 360px; overflow-y: auto; border-top: 1px solid #d6dbd2; scrollbar-color: #b9bfb5 transparent; }
+.cap { display: grid; grid-template-columns: 52px 1fr; gap: 2px 12px; padding: 10px 2px; border-bottom: 1px solid #e7ebe5; font-size: 0.95rem; }
+.cap__who { grid-row: span 2; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: #4f4946; padding-top: 3px; }
+.cap--app .cap__who { color: #7e2f22; }
+.cap--her .cap__who { color: #2b3a67; }
+.cap--note { background: #fbefd2; padding-left: 8px; padding-right: 8px; }
+.cap--note .cap__who { color: #7a5200; }
+.cap__text { line-height: 1.5; }
+.cap__en { color: #4f4946; font-size: 0.88rem; }
