@@ -1,0 +1,2 @@
+// Dev A: extract.
+export {};

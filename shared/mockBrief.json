@@ -1,0 +1,29 @@
+{
+  "appointment_id": "apt-sunita",
+  "language_spoken": "Hindi (mixed with English)",
+  "summary_patient": "आपको तीन हफ़्ते से नीचे सफ़ेद पानी आ रहा है और बहुत खुजली है। यह बढ़ रहा है, पानी पीला-सा है, पेशाब में जलन होती है और शरीर में गर्मी लगती है। आपने घर का इलाज करके देखा है।",
+  "summary_en": "For three weeks: neeche safed paani (vaginal discharge) with severe khujli (itching). Getting worse. Discharge is yellowish. Jalan (burning) while passing urine and garmi in the body. Has tried a home remedy.",
+  "terms": [
+    { "her_phrase": "neeche safed paani", "clinical_term": "vaginal discharge", "confidence": "Medium", "source": "dictionary" },
+    { "her_phrase": "khujli", "clinical_term": "itching", "confidence": "High", "source": "dictionary" },
+    { "her_phrase": "jalan", "clinical_term": "burning while passing urine", "confidence": "High", "source": "dictionary" },
+    { "her_phrase": "garmi", "clinical_term": "possibly fever or a burning sensation", "confidence": "Low", "source": "dictionary" }
+  ],
+  "coverage": [
+    { "item_id": "C1", "label_en": "What the problem is", "status": "covered", "answer": "Vaginal discharge with itching" },
+    { "item_id": "C2", "label_en": "Since when", "status": "covered", "answer": "3 weeks" },
+    { "item_id": "C3", "label_en": "How bad", "status": "covered", "answer": "Severe itching" },
+    { "item_id": "C5", "label_en": "Getting better, worse or the same", "status": "covered", "answer": "Getting worse" },
+    { "item_id": "C6", "label_en": "What helps or worsens it", "status": "not_asked", "answer": "" },
+    { "item_id": "D1", "label_en": "Discharge colour", "status": "covered", "answer": "Yellowish" },
+    { "item_id": "D2", "label_en": "Discharge smell", "status": "did_not_share", "answer": "" },
+    { "item_id": "U1", "label_en": "Burning while passing urine", "status": "covered", "answer": "Yes" },
+    { "item_id": "B2", "label_en": "Last period", "status": "not_asked", "answer": "" },
+    { "item_id": "B3", "label_en": "Pregnant now", "status": "not_asked", "answer": "" },
+    { "item_id": "B6", "label_en": "Contraception", "status": "removed", "answer": "" },
+    { "item_id": "B8", "label_en": "Regular medicines", "status": "not_asked", "answer": "" },
+    { "item_id": "B9", "label_en": "Allergies", "status": "not_asked", "answer": "" },
+    { "item_id": "C7", "label_en": "Treatment tried", "status": "covered", "answer": "Home remedy" }
+  ],
+  "urgent_flag": false
+}

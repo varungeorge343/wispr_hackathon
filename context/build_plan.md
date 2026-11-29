@@ -1,136 +1,257 @@
+# Round 2 build plan: Private-Health Voice Intake
 
-Round 2 build plan — Private-Health Voice Intake
-Context
-Round 1 is submitted (Idea 1, Healthcare track). Round 2 wants a working prototype, not a product, and is due 30 Nov 11:59 pm IST — roughly 46 wall-clock hours from now, of which maybe 30 are real working hours across two people. The repo is currently empty except context/.
+**Deadline: 30 Nov, 11:59 pm IST. One submission only.**
+**Dev A = Varun. Dev B = teammate.** Find your name, build only your part.
 
-The gap to close is not design — context/Idea 1 Private-Health Voice Intake, Architecture v4.md is a finished 17-section architecture. The gap is that v4 is a finale-scale spec and cannot be built in 46 hours, and two of its load-bearing assumptions are gone:
+## 1. What we are building
 
-No Sarvam key. v4's listening, speaking, translation and LLM all route through Sarvam. Without it there is no per-segment auto language detection and no Bulbul voice.
-The brief forbids depending on keys at all — "your app must start and show its main screen without any secret keys." So a key-free path is not a fallback, it is the path judges will run.
-So the plan is: build the conversation engine deterministically (no LLM needed for the demo path), do voice with the browser's own Web Speech API, and make Sarvam/LLM a drop-in upgrade that is off by default. The engine — slot tracker, question bank, glossary, invitation builder, red-flag check, summary writer — is where the real IP is and it is also the part that works with zero keys. That is a lucky alignment: the thing judges can run is the thing that differentiates the idea.
+A working prototype of the intake in `context/Idea 1 Private-Health Voice Intake, Architecture v4.md`. v4 is the finale-scale design; this file says what we build now.
 
-Intended outcome: a public GitHub repo that boots with docker compose up on port 3000 with no .env, a 3-minute demo video of the voice loop working end to end, and a text-heavy PDF deck covering the four required points honestly.
+- No Sarvam key, and the app must start with no keys at all. Voice uses the browser's Web Speech API.
+- The conversation engine is deterministic (rules and JSON files, no LLM).
+- One Node process, one container, port 3000, in-memory storage (briefs are meant to be deleted anyway).
 
-Scope decision (the most important part of this plan)
-In scope — the demo spine. Every item below appears in the 3-minute video. Nothing else gets built.
+**Submit:** public GitHub repo with `docker-compose.yml`, YouTube demo (3 min or less), pitch deck PDF. Live link is optional; skip it unless everything else is done.
 
-# Feature	v4 ref
+## 2. Scope and owners
 
-1	Patient screen: waveform + one mic button, zero text	2.1
-2	Greeting + "are you alone" gate	4.2
-3	Open question, waits through pauses, never interrupts	4.3
-4	One invitation naming only the groups with gaps — the signature mechanic	4.4
-5	Regather, offered once, with the 2-minute think-wait	4.5
-6	Glossary term matching with High/Medium/Low	2.3, 4.6
-7	Silent red-flag check → same-day-care line	4.7, scenario F
-8	Summary read-back + consent in one turn, incl. "nahi → kya badalna hai" edit	4.8
-9	Auto-pause on a second voice in the room	8
-10	Voice commands: ruko / dobara / band karo	4.9
-11	Silence timers 8s / 20s / 45s	4.9
-12	Doctor view: not-a-diagnosis banner, urgent banner, EN summary with tagged terms + Confirm, history checklist with 3 statuses, Still to ask box, End consultation	6
-13	Lock → unlock → opened → deleted, driven by the demo clock + sweeper	5
-14	Demo panel: clock jump, location override, language override, Simulate second voice, typed-input mode	13
-15	Withdraw / add-later before unlock	4.9
-Cut — say so in the deck as the production path, do not build.
+If it is not in this table, we do not build it.
 
-Sarvam Saaras / Bulbul / Translate runtime calls (optional env-gated stub only)
-Per-segment auto language detection across 22 languages → ship 5: Hindi, English/Hinglish, Tamil, Bengali, Marathi, with lines pre-translated into a static JSON file
-Server-side denoise / DeepFilterNet (§9) — demo panel toggle shows the decision, calls nothing
-Speaker-embedding model (§8) — loudness + voice-activity + Simulate button instead, exactly as v4's own prototype note allows
-The dictionary scraping pipeline (§2.3) — hand-write ~35 seed entries instead; scraping is a 6-hour hole with no on-screen payoff
-Fine-tuning (§17), plan A/B deployment (§11), real booking, real encryption, doctor rollout briefing (§16.4)
-Real auth. Patient and doctor are two tabs.
-Honest-limits list — write these down now, they become deck slide 3 and a README section; judges explicitly ask "what it depends on":
+| # | Feature | v4 ref | Owner |
+|---|---|---|---|
+| 1 | Patient screen: waveform + one mic button, no text | 2.1 | A |
+| 2 | Greeting + "are you alone" check | 4.2 | A |
+| 3 | Open question, waits through pauses | 4.3 | A |
+| 4 | **One invitation naming only the missing groups** | 4.4 | A |
+| 5 | Regather, with the 2-minute think wait | 4.5 | A |
+| 6 | Glossary term matching, High/Medium/Low | 2.3, 4.6 | A |
+| 7 | Red-flag check and same-day-care line | 4.7 | A |
+| 8 | Summary read-back, consent, "nahi" edit | 4.8 | A |
+| 9 | Auto-pause on a second voice | 8 | A |
+| 10 | Voice commands: ruko / dobara / band karo | 4.9 | A |
+| 11 | Silence timers 8s / 20s / 45s | 4.9 | A |
+| 12 | Doctor view | 6 | B |
+| 13 | Lock, unlock, open, delete on a demo clock | 5 | B |
+| 14 | Demo panel: clock, location, cancel/no-show, reset | 13 | B |
+| 14b | Second-voice button and typed-input box (beside the patient screen) | 13 | A |
+| 15 | Withdraw / add later before unlock | 4.9 | A (voice) + B (server) |
 
-Chrome's Web Speech API sends audio to Google, which contradicts the privacy pitch. The prototype is a prototype; plan A/B is the production answer. Saying this plainly is worth more than hiding it.
-Web Speech is Chrome/Edge-only and needs internet. Typed-input mode is always available so the app is never dead in Firefox or offline.
-No auto language detection without Sarvam — start language comes from the state override and the demo panel switches it.
-The question bank is not clinically validated (v4 §15 already says this). Keep that disclaimer on the doctor view.
-Architecture
-One Node process, one container, no database service. Deliberately boring so docker compose up cannot fail.
+**Not building (deck calls these the production path):** Sarvam APIs, 22-language detection, server denoising, speaker-embedding model, dictionary scraping, fine-tuning, private deployment, real booking, auth, encryption. Languages: Hindi/Hinglish first, then Tamil, Bengali, Marathi from a static file.
 
-/                      docker-compose.yml, Dockerfile, .env.example, README.md
-/server                Express (TypeScript)
-  index.ts             static serve + API, port 3000 (PORT env, default 3000)
-  store.ts             in-memory intake store + demo clock + deletion sweeper
-  routes.ts            POST /api/intake/turn, /approve, /withdraw
-                       GET  /api/doctor/schedule, /api/doctor/brief/:id
-                       POST /api/demo/clock, /api/demo/location
-  llm.ts               env-gated. No key -> returns null, engine stays deterministic
-/engine                PURE, NO I/O — the actual IP, shared by server and tests
-  questionBank.json    ~20 items: C1-C9, discharge/pain/periods/urinary modules, B1-B10
-  glossary.json        ~35 Hindi/Hinglish entries + a few Tamil/Bengali
-  redFlags.json
-  script.json          hi + en hand-written; ta/bn/mr pre-translated
-  extract.ts           transcript -> filled slots + matched terms (glossary-first, regex/keyword)
-  invitation.ts        gap groups -> the single invitation line
-  summary.ts           slots -> summary_patient + summary_en
-  machine.ts           the state machine from v4 section 4
-/web                   Vite + React + TS
-  PatientView.tsx      waveform + one button, no text
-  DoctorView.tsx       schedule + brief
-  DemoPanel.tsx        clock / location / language / second voice / typed input
-  voice.ts             SpeechRecognition + speechSynthesis + AnalyserNode wrapper
-Key choices:
+## 3. Who owns which files
 
-/engine is pure functions with no network and no DOM. It is unit-testable without a browser, which is the only way to be confident in 46 hours, and it is also the bulk of the "300+ lines of your own code" requirement.
-Vite builds to static files that Express serves. Single port, single container, no CORS, no nginx.
-In-memory store, no Postgres. Briefs are meant to be deleted anyway (§5) — ephemerality is the feature, so volatile storage is architecturally correct, not a shortcut. Say that in the README.
-llm.ts returns null with no key and every caller already has a deterministic path. A key only improves paraphrase-heavy extraction; it never gates a demo step.
-Timeline (hour offsets from now; freeze 30 Nov 20:00, ~4h buffer)
-H+0 → H+2 · Foundations (both, together)
-Do this before splitting, so neither of you is blocked.
+**Edit only your own files.** This is what keeps the merge clean.
 
-git init, public repo via gh repo create, first commit
-Dockerfile (node:24-alpine, multi-stage: vite build → express serve), docker-compose.yml with ports: - "3000:3000", .env.example with SARVAM_API_KEY= and LLM_API_KEY= placeholders
-Express serving a page on 3000 with the Patient | Doctor | Demo switch shell
-Verify docker compose up from a clean clone with no .env renders the switch. This is pass/fail for the whole submission — prove it in hour one, not hour forty.
-Paste the scope table above into docs/scope.md; it is the deck's skeleton.
-H+2 → H+9 · Engine + doctor view (split)
-You — /engine, typed-input only, no voice yet. Write questionBank.json, glossary.json, redFlags.json, script.json, then extract.ts → invitation.ts → summary.ts → machine.ts. Drive it from a text box.
+```
+package.json, tsconfig.json, vite.config.ts   frozen after setup
+shared/types.ts, seed.ts, mockBrief.json      CONTRACT (change only after both agree)
+Dockerfile, docker-compose.yml, .env.example  A
+.dockerignore                                 A
+.gitignore, .gitattributes, CLAUDE.md         A
+engine/**                                     A
+web/src/patient/**                            A
+web/index.html, src/main.tsx, src/App.tsx     frozen after setup
+web/src/doctor/**                             B
+web/src/demo/**                               B
+server/index.ts                               frozen after setup
+server/store.ts                               B
+server/routes/intake.ts, doctor.ts, demo.ts   B
+README.md, docs/**                            B
+```
 
-Acceptance test, straight out of Activity 2 and v4 §15.5 — write it as a real unit test first:
+Each folder keeps its own CSS file. There is no shared stylesheet.
 
-Input "teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai" → slots C1/C2/C3 covered, discharge module selected, and the invitation must not mention duration or severity, only "better or worse / what you tried", "colour / smell", "periods / pregnancy / medicines".
+## 4. The contract between A and B
 
-If that test passes, the differentiator is real. Everything else is presentation.
+The engine runs in the browser, so the transcript never leaves the page. A and B meet only at these types and API calls.
 
-Teammate — doctor view against a hand-written mockBrief.json. Banners, EN summary with term → clinical (Confidence) tags, Low adds "Confirm with patient", history checklist with Covered / Patient did not share / Not asked, Still to ask box, End consultation button, schedule badge in all three states (none / "Intake ready, unlocks 4:20" / "Open intake"). Plus the 30-second first-use walkthrough modal (§16.1) — it is cheap and it is a direct answer to Activity 3's stated main risk.
+### `shared/types.ts`
 
-H+9 → H+18 · Voice + lifecycle (split)
-You — /web/voice.ts and PatientView. SpeechRecognition continuous with lang from the state override; speechSynthesis female Indian voice at rate 0.85; mic muted while speaking; waveform from AnalyserNode; silence timers 8/20/45s; ruko/dobara/band karo; auto-pause when another voice exceeds 60% of her average loudness for >1.5s, plus the Simulate second voice button. Typed input must drive the identical machine.ts — same code path, so the fallback can never diverge from the voice path.
+```ts
+export type Confidence = 'High' | 'Medium' | 'Low';
+export type SlotStatus = 'covered' | 'did_not_share' | 'not_asked' | 'removed';
+export type LocationState = 'UP' | 'TN' | 'WB' | 'MH' | 'unknown'; // Hindi, Tamil, Bengali, Marathi, Hindi
 
-Teammate — store.ts lifecycle. unlock_at = earlier of slot_start − 10min or previous consult ending, never before slot_start − 30min; delete_by = slot_start + slot_minutes + 2h; sweeper on every clock change; delete on End consultation / cancel / no-show / withdraw. Wire the patient→doctor handoff and withdraw/add-later. Seed Sunita, Dr. Rao, two earlier patients, appointment 4:30 pm.
+export interface Term { her_phrase: string; clinical_term: string; confidence: Confidence; source: 'dictionary' | 'model' }
+export interface CoverageItem { item_id: string; label_en: string; status: SlotStatus; answer: string }
 
-H+18 → H+26 · Integrate and rehearse (both)
-Run scenarios A (happy path), B (Marathi start → Odia... use Tamil or Bengali, whichever has a working browser voice), D (second voice), F (urgent), G (summary edit). Fix what breaks. Then rehearse the video on the real app and bend the demo panel to whatever the script needs — the panel exists to make a 3-minute take possible.
+export interface BriefInput {            // A sends
+  appointment_id: string; language_spoken: string;
+  summary_patient: string; summary_en: string;
+  terms: Term[]; coverage: CoverageItem[];   // history-taking order, applicable items only
+  urgent_flag: boolean; urgent_reason?: string; // English
+}
 
-Re-verify clean-clone docker compose up. Do this at every phase boundary, not once at the end.
+export interface DoctorBrief extends Omit<BriefInput, 'summary_patient' | 'coverage'> { // B returns
+  coverage: (Omit<CoverageItem, 'status'> & { status: Exclude<SlotStatus, 'removed'> })[];
+  state: 'locked' | 'unlocked' | 'opened'; unlock_at: string; delete_by: string;
+}
 
-H+26 → H+38 · Deliverables (split — these are ~50% of the grade)
-Teammate — deck PDF, text-heavy (judges read words, not pictures). Four required sections:
+export interface IntakeStatus { status: 'none' | 'locked' | 'unlocked'; brief?: BriefInput } // brief only while locked
+export interface ScheduleRow {
+  appointment_id: string; patient_name: string; slot_start: string; queue_position: number;
+  status: 'booked' | 'in_consult' | 'completed' | 'cancelled' | 'no_show';
+  intake: 'none' | 'locked' | 'unlocked'; unlock_at?: string;
+}
+export interface DemoState { now: string; location_state: LocationState }
+```
 
-Problem + solution — reuse the Activity 1 text, it is already strong
-Who it is for + how many — reuse Activity 3's PLFS 74.6% / 100M+ figures
-What it depends on — Web Speech now; Sarvam plan A / AI4Bharat plan B in production; the Google-audio caveat stated plainly; what happens if Sarvam gets costly (open weights, MIT/Apache) — this is the section where honesty scores
-Launch plan — one hospital chain pilot, ASHA/NHM channel, the >70% doctor-open-rate gate from Activity 3
-Also add one slide on the §14 change from Round 1's QR/PIN to the in-app handoff, so judges comparing activities see it was deliberate.
+All times are ISO strings with `+05:30`.
 
-You — 3-minute video. Budget: 20s problem · 100s patient flow · 40s doctor view · 20s privacy + deletion. Do not narrate the architecture; show the invitation skipping what she already said, show her editing the summary by voice, show End consultation deleting the brief. Script it, then record 2–3 takes.
+### API (B builds, A calls the intake and demo-state ones)
 
-README — one-command start, Chrome requirement, the no-key behaviour, why storage is in-memory, the honest-limits list, and a note that the build was dictated with Wispr Flow (Round 2 asks for it; make sure it is true).
+| Call | Body | Returns |
+|---|---|---|
+| `POST /api/intake/approve` | `BriefInput` (replaces any earlier one) | `IntakeStatus`; 409 if already unlocked or past slot start |
+| `GET /api/intake/:appointmentId` | | `IntakeStatus` |
+| `POST /api/intake/withdraw` | `{appointment_id}` | `IntakeStatus`; 409 if unlocked |
+| `GET /api/doctor/schedule` | | `ScheduleRow[]` |
+| `GET /api/doctor/brief/:appointmentId` | | `DoctorBrief`; 423 `{unlock_at}`; 404 |
+| `POST /api/doctor/start` | `{appointment_id}` | 200 |
+| `POST /api/doctor/end` | `{appointment_id}` | 200, brief deleted |
+| `GET /api/demo/state` | | `DemoState` |
+| `POST /api/demo/state` | partial `DemoState` | `DemoState`, runs the sweeper |
+| `POST /api/demo/appointment` | `{appointment_id, status}` | 200 |
+| `POST /api/demo/reset` | | 200 |
 
-H+38 → 30 Nov 20:00 · Freeze
-Fresh clone on the teammate's machine → docker compose up → walk the demo. Submit. Then stop touching it.
+### `shared/seed.ts`
 
-Verification
-docker compose up from a fresh clone, no .env present → port 3000 shows the view switch and the patient screen. Repeat at every phase boundary.
-npm test in /engine → the §15.5 acceptance test plus one test per complaint module and one per red flag.
-Manual scenario walk: A, B, D, F, G from v4 §7.
-Doctor view: a Low-confidence term always renders "Confirm with patient"; an item the patient removed at read-back shows as "Not asked" and nothing anywhere reveals that she removed it (§3, §6).
-End consultation → GET /api/doctor/brief/:id 404s afterwards.
-Typed-input mode completes a full intake in Firefox with the mic blocked.
-The three ways this fails
-Scope. v4 is seductive and there is no time. If something is not in the 15-row table, it does not get built, however small it looks.
-The Docker start. "If it does not start, your build cannot move ahead." Test it in hour one and at every boundary.
-Leaving the deck and video to the last 4 hours. They are half the submission and they always take longer than the estimate. They get their own 12-hour block at H+26, with the build already frozen.
+Dr. Rao (`dr-rao`). Demo day 30 Nov, clock starts 15:30. Two earlier patients at 16:00 and 16:15; Sunita (`apt-sunita`) at 16:30, 15 minutes, third in queue. Location `UP`.
+
+## 5. Setup (Dev A, first)
+
+**Status: setup is done and on `main`.** Dev B can clone and start at section 8, then section 7.
+
+1. Invite B: GitHub → repo → Settings → Collaborators.
+2. Create every file in section 3 as a stub, so all imports resolve. `App.tsx` has the Patient | Doctor | Demo switch.
+3. One root `package.json` with **all** dependencies installed: React, Vite, TypeScript, Express, tsx, Vitest, concurrently.
+4. Scripts: `dev` (Vite + server, `/api` proxied to 3000), `build`, `start`, `test`, `check` (typecheck + tests + build).
+5. Write `shared/` exactly as in section 4, plus `mockBrief.json` (a Sunita `BriefInput` with one Low term, one urgent-free case, all coverage statuses).
+6. `Dockerfile` (node:24-alpine, build web, run server with tsx), `docker-compose.yml` with `"3000:3000"`, `.env.example` with `PORT=3000`. Compose must not require `.env`.
+7. `.gitignore` (node_modules, dist, .env), `.gitattributes` (`* text=auto eol=lf`).
+8. `CLAUDE.md`: section 3, the rule "ask which dev you are helping and edit only their files", and section 8.
+9. `npm run check` and `docker compose up --build` both pass, then commit and push.
+
+**B meanwhile:** accept the invite, check Node 24 and Docker run, draft deck sections 1 and 2.
+
+## 6. Dev A tasks: engine, patient voice, video
+
+Build in this order.
+
+| Step | Build | Done when |
+|---|---|---|
+| A1 | `questionBank.json` (~20 items), `glossary.json` (~35 entries), `redFlags.json`, `script.json`, `extract.ts`. A temporary button that posts `mockBrief.json` | Test passes on the Sunita sentence: problem, duration, severity covered; discharge module picked |
+| A2 | `invitation.ts`, `summary.ts`, `machine.ts`, typed-input box wired to approve | Typed intake reaches the doctor view. Invitation never mentions duration or severity. "pati wali baat mat bhejo" removes it; "do mahine, teen hafte nahi" corrects it |
+| A3 | `voice.ts` (recognition, speech at 0.85 rate, mic muted while speaking, waveform), `PatientView`, silence timers, voice commands, second-voice detection and button, withdraw / add later | Full spoken intake in Chrome |
+| A4 | Scenarios A, D, F, G (v4 section 7); second languages; fixes | All four run without touching code |
+| A5 | Script and record the video | Uploaded to YouTube |
+
+Test sentence: `teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai`
+
+Watch for:
+- Chrome's `hi-IN` recognition returns **Devanagari**. Glossary, red flags and commands need both Devanagari and romanised spellings. Test both.
+- Write Hindi lines in `script.json` in Devanagari so the voice reads them correctly.
+- Check `speechSynthesis.getVoices()` early. Edge has more Indian voices if Chrome lacks Tamil, Bengali or Marathi.
+- No model means no free translation: build `summary_en` from templates and glossary terms, and quote unmatched words as she said them.
+- Removed items: status `removed`, and keep them out of both summaries and `terms`.
+
+If A falls behind, cut in this order: extra languages, real second-voice detection (keep the button), silence timers.
+
+## 7. Dev B tasks: server, doctor view, demo panel, deck, README
+
+Build in this order.
+
+| Step | Build | Done when |
+|---|---|---|
+| B1 | `store.ts` with seed data; approve, schedule, brief routes; doctor view showing `mockBrief.json` | A posted brief appears in the doctor view |
+| B2 | Full doctor view (v4 section 6), unlock and delete rules, demo clock | Clock jump unlocks the brief; End consultation deletes it |
+| B3 | Status, withdraw, cancel / no-show, reset, location override, 30-second first-use walkthrough, styling | Every API row works |
+| B4 | Fixes; fresh-clone Docker test; README | Starts from a new folder with no `.env` |
+| B5 | Deck PDF | All four required sections, written as text |
+
+**Doctor view:** "Patient-reported summary. Not a diagnosis." banner; red banner if urgent; one-line tip; English summary with each term as `phrase → clinical term (confidence)`; Low adds "Confirm with patient"; history checklist (Covered / Patient did not share / Not asked); "Still to ask" box (not-asked items + Low terms as yes/no); language spoken; "not clinically validated" note; End consultation. Schedule badge: none, "Intake ready, unlocks 4:20" (no content), "Open intake".
+
+**Rules:**
+- `unlock_at` = earlier of (slot start − 10 min) or previous patient completed, never before slot start − 30 min. Sent after that: unlocked on arrival.
+- Delete on: end consultation, next consultation started, cancel, no-show, withdraw, or `delete_by` = slot start + slot length + 2 hours.
+- The server turns `removed` into `not_asked`. Nothing shows that something was removed.
+
+**Deck:** (1) problem and solution (Activity 1 text); (2) users and numbers (Activity 3: 74.6% female literacy, 100M+ women); (3) dependencies: browser speech now, Sarvam or AI4Bharat open models in production, what happens if they get costly or stop; (4) launch plan: one hospital pilot, ASHA/NHM channel, redesign if doctors open under 70% of briefs. Add one slide: why Round 1's QR/PIN became an in-app handoff.
+
+**README:** one-command start, use Chrome or Edge, typed-input fallback, honest limits (section 11), Wispr Flow use (only what is true).
+
+## 8. Commit and push
+
+Both push straight to `main`. Separate files mean conflicts should be rare.
+
+**Once per machine** (B clones first; A already has the folder, so A skips `clone` and `cd`):
+
+```bash
+git clone https://github.com/varungeorge343/wispr_hackathon.git
+cd wispr_hackathon
+git config pull.rebase true
+git config rebase.autoStash true
+npm install
+```
+
+**Each time a small piece works:**
+
+```bash
+git status                 # check only your files changed
+git add engine web/src/patient                                  # Dev A
+git add server web/src/doctor web/src/demo README.md docs       # Dev B
+git commit -m "A: add invitation builder"                       # prefix A: or B:
+git pull                   # brings in the other person's work
+npm run check              # test the combined code
+git push
+```
+
+Run only your own `git add` line, and include only paths that exist. After pushing, tell the other person: "pushed, pull when ready".
+
+| Problem | Do this |
+|---|---|
+| Push rejected | `git pull`, `npm run check`, `git push` |
+| Check fails in your files | Fix, commit, then push |
+| Check fails in their files | Do not push. Message them |
+| Conflict in your file | Fix it, `git add <file>`, `git rebase --continue` |
+| Conflict you don't understand | `git rebase --abort`, fix it together |
+| Need a new package | Tell the other person. `npm install <name>`, commit `package.json` + lock alone, push at once |
+| Lockfile conflict | Fix `package.json`, `npm install`, `git add package.json package-lock.json`, `git rebase --continue` |
+| Need a contract change | Agree first. One commit with only `shared/`, push at once, other pulls |
+
+**Never:** `git push --force`, commit `.env` or `node_modules`, edit the other person's files, push code that fails `npm run check`.
+
+**If using Claude Code, start with:** "Read context/build_plan.md. I am Dev B. Build only my tasks and edit only my files." (A says Dev A.)
+
+## 9. Combine checkpoints
+
+At each one: both push, both pull, run `docker compose up --build`, walk the step together, each fixes their own bugs. When it passes, A tags it: `git tag cp1`, `git push origin cp1`.
+
+| Tag | After steps | Must work |
+|---|---|---|
+| `cp1` | A1, B1 | A's button posts the mock brief and the doctor sees it |
+| `cp2` | A2, B2 | Type the Sunita sentence → approve → jump clock → open → end → gone |
+| `cp3` | A3, B3 | Same by voice, plus withdraw |
+| `demo-ready` | A4, B4 | Scenarios A, D, F, G. **Feature freeze:** only bug fixes after this, then A5 and B5 |
+
+## 10. Submit (both)
+
+- [ ] Repo set to **public** (it is private now; `context/` becomes public too, so check it first)
+- [ ] Fresh clone on B's machine, no `.env`, `docker compose up` → app on port 3000
+- [ ] `npm test` passes
+- [ ] Typed-input intake completes with the mic blocked
+- [ ] Opened brief returns 404 after End consultation
+- [ ] Low term shows "Confirm with patient"; removed item shows "Not asked"
+- [ ] Video public or unlisted, 3 min or less
+- [ ] Deck PDF has all four sections
+- [ ] Submit once
+
+**Video order:** problem, patient flow, doctor view, privacy and deletion. Show the invitation skipping what she already said, a spoken edit, and End consultation deleting the brief.
+
+## 11. Honest limits (deck and README)
+
+- Chrome's Web Speech API sends audio to Google, which production must not do. Plan: private Sarvam deployment or self-hosted AI4Bharat models.
+- Speech works in Chrome and Edge and needs internet. Typed input always works.
+- Language is set by location, not detected from speech.
+- Without a model, only known phrases are understood and translated.
+- Question bank and glossary are not clinically validated.
