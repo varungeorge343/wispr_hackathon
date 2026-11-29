@@ -21,6 +21,14 @@ const LOCATIONS: { value: LocationState; label: string }[] = [
   { value: 'unknown', label: 'Unknown → Hindi' },
 ];
 
+const STATUS_LABEL: Record<ScheduleRow['status'], string> = {
+  booked: 'Booked',
+  in_consult: 'In consultation',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  no_show: 'No-show',
+};
+
 const label12 = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number);
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`;
@@ -73,7 +81,7 @@ export default function DemoPanel() {
       <p className="demo__lead">Controls for showing the prototype. In a real deployment the clock, location and appointments come from the hospital app.</p>
 
       <div className="demo__grid">
-        <section className="card" aria-labelledby="clock-h">
+        <section className="card card--clock" aria-labelledby="clock-h">
           <h2 id="clock-h">Clock</h2>
           <p className="demo__now" aria-live="polite">{now ? label12(now) : '—'}</p>
           <p className="muted">30 Nov 2026. Unlock and deletion rules run on every clock change.</p>
@@ -134,8 +142,8 @@ export default function DemoPanel() {
                 <tr key={r.appointment_id}>
                   <td>{label12(r.slot_start.slice(11, 16))}</td>
                   <td>{r.patient_name}</td>
-                  <td>{r.status.replace('_', '-')}</td>
-                  <td>{r.intake === 'none' ? '—' : r.intake === 'locked' ? `locked until ${label12(r.unlock_at!.slice(11, 16))}` : 'unlocked'}</td>
+                  <td>{STATUS_LABEL[r.status]}</td>
+                  <td>{r.intake === 'none' ? '—' : r.intake === 'locked' ? `Locked until ${label12(r.unlock_at!.slice(11, 16))}` : 'Unlocked'}</td>
                   <td className="apts__btns">
                     {r.status === 'booked' ? (
                       <>
