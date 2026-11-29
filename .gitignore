@@ -4,4 +4,5 @@ dist/
 .env.*
 !.env.example
 *.log
-.claude/settings.local.json
+.claude/
+graphify-out/
