@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Private-Health Voice Intake — Pitch deck</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Inter", system-ui, sans-serif; color: #1d1b22; background: #ddd; }
+  .slide { width: 1280px; height: 720px; padding: 64px 80px; background: #fbf9ff; page-break-after: always; break-after: page; position: relative; overflow: hidden; display: flex; flex-direction: column; margin: 0 auto 20px; }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  @media print { body { background: none; } .slide { margin: 0; } }
+  .kicker { font-size: 18px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #7c5cc4; margin: 0 0 10px; }
+  h1 { font-size: 56px; line-height: 1.08; margin: 0 0 24px; color: #2c1a55; }
+  h2 { font-size: 40px; line-height: 1.15; margin: 0 0 28px; color: #2c1a55; }
+  p, li { font-size: 22px; line-height: 1.45; }
+  ul { margin: 0; padding-left: 26px; }
+  li { margin-bottom: 10px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; flex: 1; }
+  .card { background: #fff; border: 1px solid #e3e0ea; border-radius: 18px; padding: 24px 28px; }
+  .card h3 { margin: 0 0 12px; font-size: 24px; color: #4b2e83; }
+  .card p, .card li { font-size: 19px; }
+  .big { font-size: 64px; font-weight: 800; color: #4b2e83; line-height: 1; }
+  .stat { margin-bottom: 22px; }
+  .stat p { margin: 6px 0 0; font-size: 19px; }
+  .foot { position: absolute; bottom: 28px; left: 80px; right: 80px; font-size: 14px; color: #625d6e; display: flex; justify-content: space-between; }
+  .title { background: linear-gradient(135deg, #2c1a55 0%, #4b2e83 60%, #7c5cc4 100%); color: #fff; justify-content: center; }
+  .title h1 { color: #fff; font-size: 68px; }
+  .title p { color: #e6defa; font-size: 26px; max-width: 900px; }
+  .title .kicker { color: #c9b8f5; }
+  table { border-collapse: collapse; width: 100%; font-size: 19px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e3e0ea; vertical-align: top; }
+  th { color: #625d6e; font-size: 16px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .quote { font-size: 26px; font-style: italic; color: #4b2e83; border-left: 5px solid #7c5cc4; padding-left: 20px; margin: 0 0 24px; }
+</style>
+</head>
+<body>
+
+<section class="slide title">
+  <p class="kicker">Wispr Flow × Scaler HackOS · India Runs on Voice · Healthcare</p>
+  <h1>Private-Health Voice Intake</h1>
+  <p>A woman speaks about a private symptom before her hospital visit, in her own language, with no reading or typing. Her doctor gets a 15-second brief, visible only near the appointment and deleted when the consultation ends.</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">1 · Problem</p>
+  <h2>Women stay silent about private symptoms, and written intake makes it worse</h2>
+  <div class="cols">
+    <div>
+      <ul>
+        <li>Women across India often downplay or leave out gynaecological symptoms that feel embarrassing to describe.</li>
+        <li>A 2022 Motherhood Hospitals survey: 50% of women prefer discussing gynaecological concerns with female relatives; the rest turn to friends or spouses, not a doctor.</li>
+        <li>OPD consultations last 3 to 5 minutes, often 50 to 100 patients a day. The doctor starts cold.</li>
+      </ul>
+    </div>
+    <div>
+      <ul>
+        <li>Written forms fail twice: female literacy is 74.6% (PLFS 2023-24), and typing on a shared family phone is not private.</li>
+        <li>People open up more to a private, non-judgmental interface: India's SnehAI assistant saw 8.2 million messages in five months, nearly half deeply personal sexual and reproductive health questions.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Problem and solution</span><span>1</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">1 · Solution</p>
+  <h2>Voice only for her, a scannable brief for the doctor</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Patient (inside the hospital app)</h3>
+      <ul>
+        <li>One screen: a waveform and one button. No words.</li>
+        <li>Greets her, checks she is alone, then lets her talk at her own pace.</li>
+        <li><strong>One invitation, not an interview:</strong> names only the topics still missing. Never asks twice.</li>
+        <li>Reads the summary back in her words. She edits by voice ("pati wali baat mat bhejo") and consents before anything is sent.</li>
+        <li>Urgent symptoms get a same-day-care line. It never diagnoses.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Doctor</h3>
+      <ul>
+        <li>English summary: "neeche safed paani → vaginal discharge (Medium)". Low-confidence terms say "Confirm with patient".</li>
+        <li>History checklist: Covered / Patient did not share / Not asked, plus a "Still to ask" box.</li>
+        <li>Unlocks 10 minutes before the slot (or when the previous patient finishes). End consultation deletes it.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Problem and solution</span><span>2</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">2 · Who it is for</p>
+  <h2>Women with private health needs, and the doctors who see them</h2>
+  <div class="cols">
+    <div>
+      <div class="stat"><div class="big">100M+</div><p>adult women in India who cannot read or write and are shut out by written intake forms (female literacy 74.6%, PLFS 2023-24).</p></div>
+      <div class="stat"><div class="big">1 in 2</div><p>women prefer to tell a female relative rather than a doctor about gynaecological concerns (Motherhood Hospitals survey, 2022; indicative).</p></div>
+    </div>
+    <div>
+      <ul>
+        <li><strong>Primary users:</strong> women with gynaecological or stigmatised symptoms, especially low-literacy users and those on shared family phones, in urban clinics and rural hospitals.</li>
+        <li><strong>Languages:</strong> Hindi and Hinglish first; Tamil, Bengali and Marathi in the prototype; 22 Indian languages in production.</li>
+        <li><strong>Second users:</strong> tens of thousands of OB-GYN and general OPD doctors, who start from what she came to say.</li>
+        <li><strong>Buyers:</strong> hospitals and clinic chains with an appointment app; public hospitals through NHM.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Users and numbers</span><span>3</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">3 · What it depends on</p>
+  <h2>Voice and language tools, and what happens if they get costly or stop</h2>
+  <table>
+    <tr><th>Layer</th><th>Prototype (today)</th><th>Production</th><th>If it gets costly or stops</th></tr>
+    <tr><td>Listening</td><td>Browser Web Speech API (Chrome, Edge)</td><td>Plan A: private Sarvam Saaras. Plan B: self-hosted AI4Bharat IndicConformer (MIT)</td><td>Switch to plan B; open weights, runs on our own GPUs. Typed input always works.</td></tr>
+    <tr><td>Speaking</td><td>Browser speech synthesis, female voice, 0.85x</td><td>Sarvam Bulbul, or AI4Bharat Indic Parler-TTS (Apache 2.0)</td><td>Open model; nearest-language fallback (Maithili → Hindi).</td></tr>
+    <tr><td>Understanding</td><td>Deterministic engine: question bank, colloquial glossary, red-flag list. No model.</td><td>Private language model (e.g. Sarvam-M) for summaries, dictionary first</td><td>The rule engine keeps working; only unknown phrases lose translation.</td></tr>
+    <tr><td>Hosting</td><td>One Docker container, in-memory, no keys</td><td>Closed cloud in India, encrypted at rest, no logging of content</td><td>Small footprint; briefs live for hours, not years.</td></tr>
+  </table>
+  <p style="margin-top:20px">Honest limit: browser speech sends audio to Google, so it is for the demo only. Production never sends health speech to a shared public AI service.</p>
+  <div class="foot"><span>Dependencies</span><span>4</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">4 · Launch plan</p>
+  <h2>One hospital first, then the public health channel</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Reach the first users</h3>
+      <ul>
+        <li>Pilot in one hospital's gynaecology OPD that already has an appointment app; the intake is a module inside it, with no new app to install.</li>
+        <li>10-minute briefing per department, a 30-second first-use walkthrough for doctors, and a one-line tip on every brief.</li>
+        <li>Then ASHA workers and the NHM channel to reach women in public hospitals and rural areas.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Measure, then grow</h3>
+      <ul>
+        <li>Adoption: share of booked patients who start an intake; share of started intakes that are sent; repeat use.</li>
+        <li>Doctor adoption: share of unlocked briefs opened before the consultation. <strong>If under 70% after two weeks, redesign the brief before scaling.</strong></li>
+        <li>Voice survey for patients after the visit; one or two questions for doctors.</li>
+        <li>Grow the colloquial dictionary with clinician and native-speaker review, language by language.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Launch plan</span><span>5</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">What changed since Round 1</p>
+  <h2>Why the QR code and PIN became an in-app handoff</h2>
+  <p class="quote">Round 1 proposed a QR code or PIN-protected OPD card and "nothing stored". The build sends the approved summary straight to the one booked doctor.</p>
+  <ul>
+    <li><strong>Fewer steps for her:</strong> no code to show or read out at a busy desk, and nothing visible on a shared phone.</li>
+    <li><strong>The doctor reads it before calling her in,</strong> not while she waits in front of them.</li>
+    <li><strong>Privacy is enforced by the server, not by a code:</strong> only an approved summary is stored, for one doctor, readable shortly before the appointment, deleted after the visit, cancel, no-show, withdrawal or two hours past the slot.</li>
+    <li>The read-aloud summary and her consent stay exactly as proposed.</li>
+  </ul>
+  <div class="foot"><span>Round 1 → Round 2</span><span>6</span></div>
+</section>
+
+</body>
+</html>
