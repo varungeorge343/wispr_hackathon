@@ -109,6 +109,11 @@ main:has(> .patient) { max-width: 1120px; padding: 28px 24px; }
 .aids .typed button[type='submit'] { background: #7e2f22; color: #f6ede6; border-color: #7e2f22; font-weight: 700; }
 .aids .typed button[type='submit']:disabled { background: #e7ebe5; color: #8d948a; border-color: #d6dbd2; }
 
+.flow { display: grid; gap: 8px; border-top: 1px solid #d6dbd2; padding-top: 14px; }
+.flow h3 { margin: 0; font-size: 0.95rem; font-weight: 700; }
+.flow ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; font-size: 0.9rem; color: #4f4946; }
+.flow li code { display: block; width: fit-content; margin-top: 2px; background: #e7ebe5; color: #24201f; padding: 1px 6px; border-radius: 4px; font-size: 0.85rem; font-family: inherit; }
+
 .captions { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; max-height: 360px; overflow-y: auto; border-top: 1px solid #d6dbd2; scrollbar-color: #b9bfb5 transparent; }
 .cap { display: grid; grid-template-columns: 52px 1fr; gap: 2px 12px; padding: 10px 2px; border-bottom: 1px solid #e7ebe5; font-size: 0.95rem; }
 .cap__who { grid-row: span 2; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: #4f4946; padding-top: 3px; }

@@ -16,7 +16,7 @@ export interface BankItem {
   privacy: 'none' | 'A' | 'B';
   order: number;
   topic_words: string[];
-  invite: { hi: string; en: string };
+  ask: { hi: string; en: string };
   applies_if?: string[];
 }
 
@@ -73,6 +73,8 @@ export interface Extraction {
   flags: string[];
   duration?: Duration;
   severity?: Severity;
+  /** She refused or said she did not know. */
+  declined?: boolean;
 }
 
 // ---------- normalising ----------
@@ -184,6 +186,35 @@ export function isDecline(norm: string): boolean {
   return hasAny(norm, DECLINES);
 }
 
+/** "I don't know what it is" describes the problem; it does not decline a topic. */
+const WHAT_IT_IS = ['kya', 'kaisa', 'क्या', 'कैसा', 'என்ன', 'কী', 'काय'];
+
+/**
+ * Finds refusals inside an answer. Speech has no punctuation, so one clause may be a whole story:
+ * only topic words within three words before the refusal are declined, and the rest is still read.
+ */
+function findDeclines(norm: string): { declined: string[]; found: boolean; rest: string } {
+  const words = norm.split(' ');
+  const declined = new Set<string>();
+  let found = false;
+  for (const phrase of DECLINES.map(n)) {
+    const pw = phrase.split(' ');
+    for (let i = 0; i + pw.length <= words.length; i++) {
+      if (!pw.every((w, k) => words[i + k].startsWith(w))) continue;
+      const end = i + pw.length;
+      if (hasAny(words.slice(end, end + 3).join(' '), WHAT_IT_IS)) continue;
+      found = true;
+      const from = Math.max(0, i - 3);
+      const window = words.slice(from, end).join(' ');
+      const topics = BANK.filter((item) => item.topic_words.length && hasAny(window, item.topic_words));
+      for (const item of topics) declined.add(item.id);
+      // The refused topic is not read again as an answer.
+      for (let k = topics.length ? from : i; k < end; k++) words[k] = '';
+    }
+  }
+  return { declined: [...declined], found, rest: words.filter(Boolean).join(' ') };
+}
+
 // ---------- durations ----------
 
 const NUMBER_WORDS: [string, string][] = [
@@ -234,6 +265,19 @@ function findDuration(clause: string): { duration?: Duration; rest: string } {
   }
   if (!found && hasAny(clause, SINCE_YESTERDAY)) found = { n: 'yesterday', unit: 'day' };
   return { duration: found, rest };
+}
+
+/** Replaces each "number unit" pair in her own words (e.g. "दो दिन") with `words`. Punctuation is kept. */
+export function replaceDuration(orig: string, words: string): string {
+  const tokens = orig.split(/(\s+)/);
+  const isNum = (t: string) => /^\d+(\.\d)?$/.test(n(t)) || NUM_MAP.has(n(t));
+  for (let i = 0; i < tokens.length - 2; i += 2) {
+    const unit = tokens[i + 2];
+    if (!isNum(tokens[i]) || !UNIT_MAP.has(n(unit))) continue;
+    const trail = unit.match(/[.,!?।]+$/)?.[0] ?? '';
+    tokens.splice(i, 3, words + trail);
+  }
+  return tokens.join('');
 }
 
 // ---------- glossary ----------
@@ -330,11 +374,13 @@ const RULES: Record<string, Rule[]> = {
 };
 
 const COLOURS: { phrases: string[]; en: string; hi: string }[] = [
-  { phrases: ['peela', 'peeli', 'pila', 'yellow', 'पीला', 'पीली'], en: 'Yellowish', hi: 'पीला-सा' },
+  { phrases: ['peela', 'peeli', 'peele', 'pila', 'pile', 'yellow', 'पीला', 'पीली', 'पीले'], en: 'Yellowish', hi: 'पीला-सा' },
   { phrases: ['hara', 'hari', 'green', 'हरा', 'हरी'], en: 'Greenish', hi: 'हरा-सा' },
   { phrases: ['bhura', 'bhuri', 'brown', 'भूरा', 'भूरी'], en: 'Brownish', hi: 'भूरा-सा' },
   { phrases: ['dahi jaisa', 'दही जैसा'], en: 'White, curd-like', hi: 'दही जैसा' },
   { phrases: ['safed', 'white', 'सफ़ेद'], en: 'White', hi: 'सफ़ेद' },
+  { phrases: ['hare', 'हरे'], en: 'Greenish', hi: 'हरा-सा' },
+  { phrases: ['bhure', 'भूरे'], en: 'Brownish', hi: 'भूरा-सा' },
 ];
 
 const ILLNESSES: [string[], string, string][] = [
@@ -360,9 +406,18 @@ const AMOUNT: { phrases: string[]; en: string; hi: string }[] = [
   { phrases: ['thoda aata', 'kam aata', 'थोड़ा आता', 'कम आता'], en: 'A little', hi: 'पानी थोड़ा आता है' },
 ];
 
-function quoteSlot(orig: string): Slot {
-  return { status: 'covered', answer_en: `Her words: "${orig}"`, sentence_en: `In her words: "${orig}".`, say: orig, sayLang: 'any' };
+/** A topic she mentioned in words the phrase list cannot translate: her words are kept only for the read-back to her. */
+function quoteSlot(id: string, orig: string): Slot {
+  const label = BANK_BY_ID.get(id)?.label_en.toLowerCase() ?? 'something';
+  return { status: 'covered', answer_en: NOT_UNDERSTOOD.mentioned, sentence_en: `Mentioned ${label}; not understood, ask her.`, say: orig, sayLang: 'any' };
 }
+
+/** What the doctor reads where the phrase list did not understand her. English only. */
+export const NOT_UNDERSTOOD = {
+  mentioned: 'Mentioned, not understood: ask her',
+  answered: 'Answered, not understood: ask her',
+  problem: 'Not understood: ask her',
+};
 
 /** Extracts everything one utterance says. `known` are modules picked by earlier utterances. */
 export function extract(text: string, known: readonly string[] = []): Extraction {
@@ -371,15 +426,12 @@ export function extract(text: string, known: readonly string[] = []): Extraction
   const modules = new Set(known);
   const rests: { clause: Clause; rest: string }[] = [];
 
-  for (const clause of clauses) {
-    if (isDecline(clause.norm)) {
-      for (const item of BANK) {
-        if (item.topic_words.length && hasAny(clause.norm, item.topic_words)) {
-          out.slots[item.id] = { status: 'did_not_share', answer_en: '' };
-        }
-      }
-      continue;
-    }
+  for (const whole of clauses) {
+    const dec = findDeclines(whole.norm);
+    if (dec.found) out.declined = true;
+    for (const id of dec.declined) out.slots[id] = { status: 'did_not_share', answer_en: '' };
+    if (!dec.rest) continue;
+    const clause = { orig: whole.orig, norm: dec.rest };
     const d = findDuration(clause.norm);
     if (d.duration) out.duration = d.duration;
     const t = findTerms(d.rest);
@@ -424,7 +476,7 @@ export function extract(text: string, known: readonly string[] = []): Extraction
     }
     for (const [id, words] of Object.entries(QUOTE_ITEMS)) {
       if (out.slots[id]) continue;
-      if (hasAny(c, words)) out.slots[id] = quoteSlot(clause.orig);
+      if (hasAny(c, words)) out.slots[id] = quoteSlot(id, clause.orig);
     }
   }
 
@@ -458,6 +510,13 @@ export function isYes(text: string): boolean {
   const t = normalise(text);
   if (startsWithAny(t, NO)) return false;
   return startsWithAny(t, YES);
+}
+
+/** A greeting in the room means someone has walked in or is near her. Matched anywhere in what is heard. */
+const VISITOR = ['namaste', 'namaskar', 'namaskaram', 'pranam', 'adaab', 'नमस्ते', 'नमस्कार', 'प्रणाम', 'आदाब', 'வணக்கம்', 'নমস্কার', 'নমস্তে'];
+
+export function hasVisitorWord(text: string): boolean {
+  return hasWord(normalise(text), VISITOR);
 }
 
 export function isNo(text: string): boolean {

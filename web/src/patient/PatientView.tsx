@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Lang } from '../../../engine/extract';
+import { type Lang, hasVisitorWord } from '../../../engine/extract';
 import { type Effect, type Event, type MachineState, initialState, step } from '../../../engine/machine';
 import mockBrief from '../../../shared/mockBrief.json';
 import { PATIENT_APPOINTMENT_ID } from '../../../shared/seed';
 import type { DemoState, IntakeStatus, LocationState } from '../../../shared/types';
 import './patient.css';
+import type { Frame, Reading } from './speakerCheck';
 import { LANG_CODES, LANG_NAMES, VoiceIO, voiceSupport, voicesAvailable } from './voice';
 
 // Dev A: the patient screen is a waveform and one button, with no words (v4 2.1).
@@ -73,8 +74,8 @@ const PHASE_LABEL: Record<MachineState['phase'], string> = {
   checking: 'Checking for an earlier intake',
   greeting: 'Greeting: are you alone?',
   waitAlone: 'Waiting until she is alone (tap to continue)',
-  open: 'Open question',
-  invite: 'The one invitation',
+  open: 'Open answer',
+  invite: 'Short follow-up question',
   regather: 'Regather: anything more?',
   think: 'Silent 2-minute wait',
   thinkCheck: '"Kuch aur yaad aaya?"',
@@ -89,13 +90,27 @@ async function postJson(url: string, body: unknown) {
   return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
+/** The scripted walkthrough: what the app asks, and what to answer. */
+const FLOW: [string, string][] = [
+  ['Are you alone?', 'haan'],
+  ['What is troubling you?', 'teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai'],
+  ['Done telling it', 'bas'],
+  ['Colour and smell of the discharge?', 'paani peela sa hai, badboo nahi hai'],
+  ['Done answering', 'bas'],
+  ['Anything more?', 'badh raha hai, ghar ka nuskha kiya'],
+  ['Done answering', 'bas'],
+  ['Summary read back. Shall I send it?', 'nahi'],
+  ['What should I change?', 'do mahine, teen hafte nahi'],
+  ['Corrected summary. Shall I send it?', 'haan'],
+];
+
 export default function PatientView() {
   const machine = useRef<MachineState>(initialState('hi', PATIENT_APPOINTMENT_ID));
   const voice = useRef<VoiceIO | null>(null);
   const queue = useRef<Effect[]>([]);
   const running = useRef(false);
   const runToken = useRef(0);
-  const silence = useRef({ on: false, think: false, sec: 0, fired: new Set<number>() });
+  const silence = useRef<{ on: boolean; think: boolean; quietAfter?: number; sec: number; fired: Set<number> }>({ on: false, think: false, sec: 0, fired: new Set() });
   const captionId = useRef(0);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -107,6 +122,8 @@ export default function PatientView() {
   const [typed, setTyped] = useState('');
   const [micNote, setMicNote] = useState('');
   const [autoPause, setAutoPause] = useState(true);
+  const [allowInterrupt, setAllowInterrupt] = useState(true);
+  const [voiceCheck, setVoiceCheck] = useState('Needs the microphone');
   const modeRef = useRef<Mode>('idle');
 
   const setModeBoth = (m: Mode) => {
@@ -153,24 +170,41 @@ export default function PatientView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Screen and silence timers for a "listen" effect. */
+  const startListening = (e: Extract<Effect, { type: 'listen' }>) => {
+    setModeBoth(e.mode === 'think' ? 'thinking' : 'listening');
+    if (e.fresh) silence.current = { on: true, think: e.mode === 'think', quietAfter: e.quietAfter, sec: 0, fired: new Set() };
+    else silence.current.on = true;
+  };
+
+  /** She spoke or typed over the app: stop it, and drop the lines still waiting to be said. */
+  const interrupt = () => {
+    const pending = queue.current.find((e) => e.type === 'listen');
+    runToken.current++;
+    queue.current = [];
+    voice.current?.stopSpeaking();
+    return pending;
+  };
+
+  const noteVisitor = (text: string) => {
+    if (machine.current.paused && hasVisitorWord(text)) caption({ who: 'note', text: 'Heard a greeting: someone may have come in. Paused.' });
+  };
+
   const perform = async (e: Effect, token: number) => {
     const v = voice.current!;
     const l = machine.current.lang;
     switch (e.type) {
       case 'say':
         silence.current.on = false;
-        v.stopListening();
         setModeBoth('speaking');
         caption({ who: 'app', text: e.text, en: e.en });
-        await v.speak(e.text, l);
+        await v.speak(e.text, l, e.interruptible);
         break;
       case 'listen':
         if (token !== runToken.current) return;
-        setModeBoth(e.mode === 'think' ? 'thinking' : 'listening');
-        v.setLearning(machine.current.phase === 'open');
+        v.watchVisitor = machine.current.phase !== 'greeting';
         v.listen(l);
-        if (e.fresh) silence.current = { on: true, think: e.mode === 'think', sec: 0, fired: new Set() };
-        else silence.current.on = true;
+        startListening(e);
         break;
       case 'fetchStatus': {
         setModeBoth('busy');
@@ -219,7 +253,6 @@ export default function PatientView() {
       case 'ended':
         silence.current.on = false;
         v.stopListening();
-        v.setLearning(false);
         setModeBoth('idle');
         if (e.outcome !== 'not_alone') caption({ who: 'note', text: `Intake ended: ${e.outcome.replace('_', ' ')}. The transcript has been cleared from memory.` });
         break;
@@ -232,10 +265,15 @@ export default function PatientView() {
 
   useEffect(() => {
     const v = new VoiceIO({
-      onUtterance: (text) => {
+      onUtterance: (text, interrupted) => {
         caption({ who: 'her', text });
         silence.current.sec = 0;
-        dispatch({ type: 'utterance', text });
+        dispatch({ type: 'utterance', text, interrupted });
+        noteVisitor(text);
+      },
+      onBargeIn: () => {
+        const pending = interrupt();
+        startListening(pending ?? { type: 'listen', mode: 'normal', fresh: true });
       },
       onActivity: () => {
         silence.current.sec = 0;
@@ -261,13 +299,18 @@ export default function PatientView() {
     if (voice.current) voice.current.autoPause = autoPause;
   }, [autoPause]);
 
+  useEffect(() => {
+    if (voice.current) voice.current.allowInterrupt = allowInterrupt;
+  }, [allowInterrupt]);
+
   // Silence timers: 8 s, 20 s, 45 s after a question; 2 minutes during the think wait.
+  // Once she has said something, a short quiet (quietAfter) moves the conversation on instead.
   useEffect(() => {
     const t = setInterval(() => {
       const s = silence.current;
       if (!s.on || modeRef.current === 'paused') return;
       s.sec++;
-      const marks = s.think ? [120] : [8, 20, 45];
+      const marks = s.quietAfter ? [s.quietAfter] : s.think ? [120] : [8, 20, 45];
       for (const m of marks) {
         if (s.sec >= m && !s.fired.has(m)) {
           s.fired.add(m);
@@ -278,6 +321,15 @@ export default function PatientView() {
     }, 1000);
     return () => clearInterval(t);
   }, [dispatch]);
+
+  // Live numbers from the second-voice check, for tuning and for showing how it decides.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const v = voice.current;
+      setVoiceCheck(v?.micOpen ? describeVoice(v.voiceReading()) : 'Needs the microphone');
+    }, 300);
+    return () => clearInterval(t);
+  }, []);
 
   // The waveform is a kolam: one unbroken sikku line weaving between a pulli dot grid, built as a
   // mirror curve (the line runs diagonally between the dots and turns at the border, so it never
@@ -402,6 +454,7 @@ export default function PatientView() {
       machine.current = initialState(l, PATIENT_APPOINTMENT_ID);
       setLang(l);
       setCaptions([]);
+      v.resetSpeaker();
       const support = voiceSupport();
       if (!support.recognition) setMicNote('This browser has no speech recognition. Use the typed input (Chrome or Edge recommended).');
       else if (!(await v.openMic())) setMicNote('Microphone blocked. The intake continues with the typed input.');
@@ -417,16 +470,12 @@ export default function PatientView() {
     const text = typed.trim();
     if (!text) return;
     setTyped('');
-    const v = voice.current!;
-    if (modeRef.current === 'speaking') {
-      // She may interrupt by answering.
-      runToken.current++;
-      queue.current = [];
-      v.stopSpeaking();
-    }
+    const interrupted = modeRef.current === 'speaking';
+    if (interrupted) interrupt(); // she may interrupt by answering
     caption({ who: 'her', text });
     silence.current.sec = 0;
-    dispatch({ type: 'utterance', text });
+    dispatch({ type: 'utterance', text, interrupted });
+    noteVisitor(text);
   };
 
   const buttonLabel =
@@ -452,7 +501,9 @@ export default function PatientView() {
           <dt>Voice</dt>
           <dd>{LANG_NAMES[lang]} ({LANG_CODES[lang]})</dd>
           <dt>Mic</dt>
-          <dd>{micNote || (voice.current?.micOpen ? 'On, browser noise suppression requested' : 'Not started')}</dd>
+          <dd>{micNote || (voice.current?.micOpen ? 'On' : 'Not started')}</dd>
+          <dt>Others</dt>
+          <dd>{voiceCheck}</dd>
         </dl>
 
         <form className="typed" onSubmit={onTyped}>
@@ -497,6 +548,9 @@ export default function PatientView() {
             <input type="checkbox" checked={autoPause} onChange={(e) => setAutoPause(e.target.checked)} /> Auto-pause on another voice
           </label>
           <label className="aids__check">
+            <input type="checkbox" checked={allowInterrupt} onChange={(e) => setAllowInterrupt(e.target.checked)} /> Let her interrupt
+          </label>
+          <label className="aids__check">
             <input type="checkbox" checked={showCaptions} onChange={(e) => setShowCaptions(e.target.checked)} /> Captions
           </label>
         </div>
@@ -512,13 +566,32 @@ export default function PatientView() {
             ))}
           </ol>
         )}
-        <p className="aids__hint">
-          Try: <code>haan</code> → <code>teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai</code> → <code>badh raha hai, ghar ka nuskha kiya, paani peela sa hai</code> →{' '}
-          <code>soch leti hoon</code> → <code>bas</code> → <code>nahi</code> → <code>do mahine, teen hafte nahi</code> → <code>haan</code>. Commands: <code>ruko</code>, <code>dobara</code>, <code>band&nbsp;karo</code>
-        </p>
+        <div className="flow">
+          <h3>Follow this flow</h3>
+          <ol>
+            {FLOW.map(([app, you]) => (
+              <li key={app}>
+                {app}
+                <code>{you}</code>
+              </li>
+            ))}
+          </ol>
+          <p className="aids__hint">
+            Type or say each line when the app has asked. After an answer, type <code>bas</code> (&ldquo;that&rsquo;s all&rdquo;) or stay quiet for a few seconds.
+          </p>
+          <p className="aids__hint">
+            Any time: <code>dobara</code> repeats, <code>ruko</code> pauses, <code>namaste</code> pauses because someone has come in, <code>band&nbsp;karo</code> discards everything. At &ldquo;anything more?&rdquo;, <code>soch leti hoon</code> asks it to wait.
+          </p>
+        </div>
       </aside>
     </section>
   );
+}
+
+function describeVoice(r: Reading): string {
+  const show = (f: Frame) => `${Math.round(f.pitch)} Hz, level ${f.rms.toFixed(3)}`;
+  if (!r.armed) return `Learning her voice ${r.learned}/${r.needed}`;
+  return `Hers ${show(r.hers!)} · last ${r.now ? show(r.now) : '–'} · other ${r.other}/${r.trigger}`;
 }
 
 function MicIcon({ mode }: { mode: Mode }) {

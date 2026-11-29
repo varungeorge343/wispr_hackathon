@@ -1,7 +1,9 @@
 // Dev A: speech recognition, speech output, waveform, second-voice detection.
 // Uses the browser's Web Speech API (Chrome and Edge). No audio is recorded or stored:
 // the mic feeds only the waveform, a loudness/pitch check and the browser's recogniser.
-import type { Lang } from '../../../engine/extract';
+import { type Lang, hasVisitorWord } from '../../../engine/extract';
+import { isHerSpeech, stripEcho } from './echo';
+import { type Reading, SpeakerCheck, detectPitch } from './speakerCheck';
 
 export const LANG_CODES: Record<Lang, string> = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', mr: 'mr-IN' };
 export const LANG_NAMES: Record<Lang, string> = { hi: 'Hindi', ta: 'Tamil', bn: 'Bengali', mr: 'Marathi' };
@@ -41,7 +43,9 @@ export function voiceSupport() {
 }
 
 export interface VoiceEvents {
-  onUtterance(text: string): void;
+  onUtterance(text: string, interrupted: boolean): void;
+  /** She started talking over the app: speech has stopped and the mic is now listening to her. */
+  onBargeIn(): void;
   onActivity(): void;
   onSecondVoice(): void;
   onMicProblem(reason: string): void;
@@ -62,13 +66,17 @@ export class VoiceIO {
   private speakToken = 0;
   speaking = false;
 
-  // Second-voice check (v4 section 8, prototype version: loudness + pitch, not speaker embeddings).
-  private learning = false;
-  private samples: { pitch: number; rms: number }[] = [];
-  private profile: { pitch: number; rms: number } | null = null;
-  private otherMs = 0;
-  private noiseFloor = 0.01;
+  // Interrupting: recognition stays on while the app speaks, to catch her talking over it.
+  allowInterrupt = true;
+  private monitoring = false;
+  private spoken = ''; // what the app has been saying since monitoring began
+  private echoResults = 0; // results below this index may start with the app's own words
+  private barged = false;
+
+  private speaker = new SpeakerCheck(); // second-voice check (v4 section 8)
+  private noiseFloor = 0.004;
   autoPause = true;
+  watchVisitor = true; // off at the greeting, where she may greet the app back
 
   constructor(private events: VoiceEvents) {}
 
@@ -76,15 +84,18 @@ export class VoiceIO {
     return Boolean(this.stream);
   }
 
-  /** Opens the mic with the browser's own noise suppression and echo cancellation where supported. */
+  /**
+   * Opens the mic for the waveform and the second-voice check. Noise suppression and auto gain are
+   * off because they can flatten another voice and distort loudness; the recogniser captures on its own.
+   */
   async openMic(): Promise<boolean> {
     if (this.stream) return true;
     try {
       const supported = navigator.mediaDevices.getSupportedConstraints() as Record<string, boolean>;
       const audio: MediaTrackConstraints = {};
-      if (supported.noiseSuppression) audio.noiseSuppression = true;
+      if (supported.noiseSuppression) audio.noiseSuppression = false;
       if (supported.echoCancellation) audio.echoCancellation = true;
-      if (supported.autoGainControl) audio.autoGainControl = true;
+      if (supported.autoGainControl) audio.autoGainControl = false;
       this.stream = await navigator.mediaDevices.getUserMedia({ audio });
       this.ctx = new AudioContext();
       const src = this.ctx.createMediaStreamSource(this.stream);
@@ -105,15 +116,25 @@ export class VoiceIO {
     return this.buf;
   }
 
-  setLearning(on: boolean) {
-    this.learning = on;
+  /** A new intake: forget the voice learned in the last one. */
+  resetSpeaker() {
+    this.speaker.reset();
+  }
+
+  /** What the second-voice check currently sees, for the demo aids. */
+  voiceReading(): Reading {
+    return this.speaker.reading();
   }
 
   // ---------- speaking ----------
 
-  /** Speaks the text in short sentences (Chrome cuts long utterances). The mic is muted meanwhile. */
-  speak(text: string, lang: Lang): Promise<void> {
-    this.stopListening();
+  /**
+   * Speaks the text in short sentences (Chrome cuts long utterances). When she may interrupt,
+   * recognition stays on to catch her; otherwise the mic is muted meanwhile.
+   */
+  speak(text: string, lang: Lang, interruptible = false): Promise<void> {
+    if (interruptible && this.allowInterrupt && this.stream && recognitionCtor()) this.monitor(text, lang);
+    else this.stopListening();
     const token = ++this.speakToken;
     if (!('speechSynthesis' in window)) return wait(Math.min(4000, 400 + text.length * 40));
     const code = LANG_CODES[lang];
@@ -159,31 +180,53 @@ export class VoiceIO {
   // ---------- listening ----------
 
   listen(lang: Lang) {
-    this.lang = LANG_CODES[lang];
+    const wasMonitoring = this.monitoring;
+    this.monitoring = false;
+    this.resetHeard();
+    this.listening = true;
+    if (!this.stream) return; // typed input only
+    if (!this.prepareRec(lang)) return;
+    // Drop whatever was picked up while the app was speaking; onend starts a clean session.
+    if (wasMonitoring) this.rec?.abort();
+    this.startRec();
+  }
+
+  /** Recognition during the app's own speech. Nothing heard here is kept unless it is hers. */
+  private monitor(text: string, lang: Lang) {
+    const starting = !this.monitoring;
+    this.listening = false;
+    this.monitoring = true;
+    this.spoken = starting ? text : `${this.spoken} ${text}`;
+    if (!starting || !this.prepareRec(lang)) return;
     this.finals = [];
     this.interim = '';
-    this.listening = true;
-    this.otherMs = 0;
-    if (!this.stream) return; // typed input only
+    this.echoResults = 0;
+    this.barged = false;
+    this.rec?.abort();
+    this.startRec();
+  }
+
+  private resetHeard() {
+    this.finals = [];
+    this.interim = '';
+    this.spoken = '';
+    this.echoResults = 0;
+    this.barged = false;
+  }
+
+  private prepareRec(lang: Lang): boolean {
+    this.lang = LANG_CODES[lang];
     const Ctor = recognitionCtor();
-    if (!Ctor) return;
+    if (!Ctor) return false;
     if (!this.rec) {
       this.rec = new Ctor();
       this.rec.continuous = true;
       this.rec.interimResults = true;
-      this.rec.onresult = (e) => {
-        this.interim = '';
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const r = e.results[i];
-          if (r.isFinal) this.finals.push(r[0].transcript);
-          else this.interim += r[0].transcript;
-        }
-        this.lastResultAt = Date.now();
-        this.events.onActivity();
-      };
+      this.rec.onresult = (e) => this.onResult(e);
       this.rec.onerror = (e) => {
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           this.listening = false;
+          this.monitoring = false;
           this.events.onMicProblem('Speech recognition was blocked. Use the typed input.');
         } else if (e.error === 'network') {
           this.events.onMicProblem('Speech recognition needs internet. Use the typed input.');
@@ -192,11 +235,48 @@ export class VoiceIO {
         }
       };
       this.rec.onend = () => {
-        if (this.listening) this.startRec(); // Chrome stops after a while; keep listening
+        this.echoResults = 0; // a new session numbers its results from zero
+        if (this.listening || this.monitoring) this.startRec(); // Chrome stops after a while; keep listening
       };
     }
     this.rec.lang = this.lang;
-    this.startRec();
+    return true;
+  }
+
+  private onResult(e: RecognitionEvent) {
+    if (this.monitoring) {
+      let heard = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) heard += ` ${e.results[i][0].transcript}`;
+      if (!isHerSpeech(heard, this.spoken) && !hasVisitorWord(heard)) return; // the app hearing itself
+      this.stopSpeaking();
+      this.monitoring = false;
+      this.listening = true;
+      this.barged = true;
+      this.echoResults = e.results.length;
+      this.events.onBargeIn();
+    }
+    if (!this.listening) return;
+    this.interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      const text = i < this.echoResults ? stripEcho(r[0].transcript, this.spoken) : r[0].transcript;
+      if (r.isFinal) this.finals.push(text);
+      else this.interim += text;
+    }
+    this.lastResultAt = Date.now();
+    this.events.onActivity();
+    // A visitor's greeting acts at once: a family member who keeps talking would never leave a pause.
+    const sofar = [...this.finals, this.interim].join(' ');
+    if (this.watchVisitor && hasVisitorWord(sofar)) this.emit(sofar);
+  }
+
+  private emit(heard: string) {
+    const text = heard.replace(/\s+/g, ' ').trim();
+    const interrupted = this.barged;
+    this.finals = [];
+    this.interim = '';
+    this.barged = false;
+    if (text) this.events.onUtterance(text, interrupted);
   }
 
   private startRec() {
@@ -209,8 +289,8 @@ export class VoiceIO {
 
   stopListening() {
     this.listening = false;
-    this.finals = [];
-    this.interim = '';
+    this.monitoring = false;
+    this.resetHeard();
     try {
       this.rec?.abort();
     } catch {
@@ -225,10 +305,7 @@ export class VoiceIO {
   private tick() {
     const now = Date.now();
     if (this.listening && (this.finals.length || this.interim) && now - this.lastResultAt > END_OF_ANSWER_MS) {
-      const text = [...this.finals, this.interim].join(' ').replace(/\s+/g, ' ').trim();
-      this.finals = [];
-      this.interim = '';
-      if (text) this.events.onUtterance(text);
+      this.emit([...this.finals, this.interim].join(' '));
     }
     if (this.listening && !this.speaking) this.checkVoices();
   }
@@ -241,33 +318,12 @@ export class VoiceIO {
     const rms = Math.sqrt(sum / data.length);
     if (rms < this.noiseFloor * 1.5) {
       this.noiseFloor = this.noiseFloor * 0.95 + rms * 0.05;
-      this.otherMs = Math.max(0, this.otherMs - 100);
       return;
     }
+    // The floor is low because the stream has no auto gain.
     const pitch = detectPitch(data, this.ctx.sampleRate);
-    if (!pitch || rms < Math.max(0.012, this.noiseFloor * 3)) return;
-
-    if (this.learning) {
-      this.samples.push({ pitch, rms });
-      if (this.samples.length >= 15) {
-        const pitches = this.samples.map((s) => s.pitch).sort((a, b) => a - b);
-        this.profile = { pitch: pitches[Math.floor(pitches.length / 2)], rms: this.samples.reduce((a, s) => a + s.rms, 0) / this.samples.length };
-      }
-      return;
-    }
-    if (!this.profile || !this.autoPause) return;
-    const loudEnough = rms >= 0.6 * this.profile.rms; // in the room, not the next room
-    const different = Math.abs(pitch - this.profile.pitch) / this.profile.pitch > 0.3;
-    if (loudEnough && different) this.otherMs += 100;
-    else this.otherMs = Math.max(0, this.otherMs - 200);
-    if (this.otherMs >= 1500) {
-      this.otherMs = 0;
-      this.events.onSecondVoice();
-    }
-  }
-
-  get hasVoiceProfile() {
-    return Boolean(this.profile);
+    if (!pitch || rms < Math.max(0.006, this.noiseFloor * 3)) return;
+    if (this.speaker.add({ pitch, rms }) && this.autoPause) this.events.onSecondVoice();
   }
 
   close() {
@@ -303,28 +359,4 @@ export function voicesAvailable(): Record<Lang, boolean> {
   const out = {} as Record<Lang, boolean>;
   for (const [lang, code] of Object.entries(LANG_CODES) as [Lang, string][]) out[lang] = Boolean(pickVoice(code));
   return out;
-}
-
-/** Autocorrelation pitch estimate in Hz, or null when the frame is not clearly voiced. */
-function detectPitch(buf: Float32Array, sampleRate: number): number | null {
-  const minLag = Math.floor(sampleRate / 400);
-  const maxLag = Math.floor(sampleRate / 70);
-  const size = Math.min(buf.length, 1024 + maxLag);
-  const n = size - maxLag;
-  let energy = 0;
-  for (let i = 0; i < n; i++) energy += buf[i] * buf[i];
-  if (energy === 0) return null;
-  let best = 0;
-  let bestLag = -1;
-  for (let lag = minLag; lag <= maxLag; lag++) {
-    let c = 0;
-    for (let i = 0; i < n; i++) c += buf[i] * buf[i + lag];
-    const r = c / energy;
-    if (r > best) {
-      best = r;
-      bestLag = lag;
-    }
-  }
-  if (best < 0.55 || bestLag < 0) return null;
-  return sampleRate / bestLag;
 }

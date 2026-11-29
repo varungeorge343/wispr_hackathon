@@ -11,9 +11,11 @@ import {
   type Severity,
   type Slot,
   extract,
+  NOT_UNDERSTOOD,
   flagReason,
   hasAny,
   normalise,
+  replaceDuration,
 } from './extract';
 import script from './script.json';
 
@@ -25,6 +27,8 @@ export interface IntakeData {
   removedTerms: string[];
   /** The brief already sent, when she adds something later (scenario H). */
   prior?: BriefInput;
+  /** Which follow-up topics each answer was given to (index into utterances). */
+  answers?: { index: number; itemIds: string[] }[];
 }
 
 export function emptyIntake(lang: Lang, prior?: BriefInput): IntakeData {
@@ -58,8 +62,9 @@ function joinList(items: string[], and: string): string {
   if (items.length <= 1) return items.join('');
   return `${items.slice(0, -1).join(', ')} ${and} ${items[items.length - 1]}`;
 }
+/** The doctor reads clinical terms in English; her phrase stays in the term list. */
 function tagged(entry: GlossaryEntry): string {
-  return `${entry.phrase} (${entry.clinical_term})`;
+  return entry.clinical_term;
 }
 function sayOf(entry: GlossaryEntry, lang: Lang): string {
   return entry.say[lang] ?? entry.say.hi ?? entry.phrase;
@@ -74,8 +79,11 @@ export function derive(data: IntakeData): Derived {
   let duration: Duration | undefined;
   let severity: Severity | undefined;
 
-  for (const utterance of data.utterances) {
+  const extractions = data.utterances.map(() => ({ understood: false, declined: false }));
+  data.utterances.forEach((utterance, index) => {
     const ex = extract(utterance, [...modules]);
+    const understood = Object.values(ex.slots).some((s) => s.status === 'covered') || ex.terms.length > 0 || Boolean(ex.duration || ex.severity);
+    extractions[index] = { understood, declined: Boolean(ex.declined) };
     for (const [id, slot] of Object.entries(ex.slots)) {
       // Never downgrade something she answered to "did not share".
       if (slot.status === 'did_not_share' && slots[id]?.status === 'covered') continue;
@@ -95,7 +103,7 @@ export function derive(data: IntakeData): Derived {
     for (const f of ex.flags) flags.add(f);
     if (ex.duration) duration = ex.duration;
     if (ex.severity) severity = ex.severity;
-  }
+  });
 
   const terms = [...positive.values()];
   // Complaint modules come only from the terms she kept.
@@ -137,11 +145,22 @@ export function derive(data: IntakeData): Derived {
   if (what.length) {
     slots.C1 = { status: 'covered', answer_en: upperFirst(what.map((t) => t.clinical_term).join(', ')) };
   } else if (data.utterances.length && !slots.C1) {
+    // Her words are kept for the read-back to her; the doctor reads English only.
     const first = data.utterances[0];
-    slots.C1 = { status: 'covered', answer_en: `Her words: "${first}"`, say: first, sayLang: 'any' };
+    slots.C1 = { status: 'covered', answer_en: NOT_UNDERSTOOD.problem, say: first, sayLang: 'any' };
   }
   if (duration) slots.C2 = { status: 'covered', answer_en: durationEn(duration) };
   if (severity) slots.C3 = { status: 'covered', answer_en: severity };
+
+  // A follow-up answer that filled none of the topics asked is noted under those topics.
+  for (const { index, itemIds } of data.answers ?? []) {
+    const ex = extractions[index];
+    if (!ex || itemIds.some((id) => slots[id])) continue;
+    if (!ex.declined && ex.understood) continue; // she answered something else; these stay "Not asked"
+    for (const id of itemIds) {
+      slots[id] = ex.declined ? { status: 'did_not_share', answer_en: '' } : { status: 'covered', answer_en: NOT_UNDERSTOOD.answered };
+    }
+  }
 
   for (const id of data.removedItems) delete slots[id];
   return { slots, terms, negatedTerms: [...negated.values()], modules: keptModules, flags: [...flags], duration, severity };
@@ -203,6 +222,19 @@ function durationSay(d: Duration, lang: Lang): string {
   return SUMMARY[lang].since.replace('{n}', num).replace('{unit}', unit);
 }
 
+/** "तीन दिन": the duration as number and unit only, to put into her own words. */
+function durationWords(d: Duration, lang: Lang): string {
+  if (d.n === 'yesterday' || d.n === 'few' || d.n === 'many') return '';
+  const num = lang === 'hi' ? (SUMMARY.numbers_hi[d.n] ?? d.n) : d.n;
+  return `${num} ${SUMMARY.units[d.unit]?.[lang] ?? ''}`.trim();
+}
+
+/** Her own words, with any duration she has since corrected put right. */
+function quoteOf(text: string, d: Derived, lang: Lang): string {
+  const words = d.duration ? durationWords(d.duration, lang) : '';
+  return words ? replaceDuration(text, words) : text;
+}
+
 /** Items the lead sentence already says, or that never get their own sentence. */
 const IN_LEAD = new Set(['C1', 'C2', 'C3']);
 
@@ -222,7 +254,7 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
   if (chief.length) {
     parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(chief.map((t) => sayOf(t, lang)), and)));
   } else if (d.slots.C1?.sayLang === 'any' && d.slots.C1.say) {
-    parts.push(tpl.quoted.replace('{text}', d.slots.C1.say));
+    parts.push(tpl.quoted.replace('{text}', quoteOf(d.slots.C1.say, d, lang)));
   } else if (d.terms.length) {
     parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(d.terms.map((t) => sayOf(t, lang)), and)));
   } else if (dur) {
@@ -233,7 +265,7 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
   for (const [, slot] of orderedSlots(data, d)) {
     if (!slot.say || seen.has(slot.say)) continue;
     seen.add(slot.say);
-    if (slot.sayLang === 'any' || lang === 'hi') parts.push(slot.sayLang === 'any' ? tpl.quoted.replace('{text}', slot.say) : slot.say);
+    if (slot.sayLang === 'any' || lang === 'hi') parts.push(slot.sayLang === 'any' ? tpl.quoted.replace('{text}', quoteOf(slot.say, d, lang)) : slot.say);
   }
   const fresh = parts.map((p) => p.trim().replace(/[।.]$/, '')).filter(Boolean);
   const stop = lang === 'hi' || lang === 'mr' ? '।' : lang === 'bn' ? '।' : '.';
@@ -250,7 +282,7 @@ export function englishSummary(data: IntakeData, d: Derived = derive(data)): str
     const sev = d.severity ? `, ${lowerFirst(d.severity)}` : '';
     sentences.push(d.duration ? `For ${durationEn(d.duration)}: ${lead}${sev}.` : `${upperFirst(lead)}${sev}.`);
   } else if (d.slots.C1?.sayLang === 'any') {
-    sentences.push(`In her words: "${d.slots.C1.say}".`);
+    sentences.push('Her description was not understood by the phrase list: ask her what brings her in.');
     if (d.duration) sentences.push(`For ${durationEn(d.duration)}.`);
   } else if (d.duration) {
     sentences.push(`For ${durationEn(d.duration)}.`);

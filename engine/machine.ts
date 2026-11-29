@@ -2,18 +2,23 @@
 // The UI feeds events in and carries out the effects (speak, listen, call the server).
 // It speaks only pre-written lines from script.json, plus the summary built from her words.
 import type { BriefInput, IntakeStatus } from '../shared/types';
-import { type Lang, hasAny, isNo, isYes, normalise, wordCount } from './extract';
-import { buildInvitation } from './invitation';
+import { type Group, type Lang, hasAny, hasVisitorWord, isNo, isYes, normalise, wordCount } from './extract';
+import { buildFollowUp } from './invitation';
 import script from './script.json';
 import { type IntakeData, applyEdit, buildBrief, coverageOf, derive, emptyIntake, isRemoval } from './summary';
+
+/** Quiet after something she said before the app moves on (on top of the 2.5 s that ends each chunk). */
+const QUIET_AFTER = 4;
+/** Longer after "anything else?", so she has time to start. */
+const QUIET_AFTER_PROMPT = 6;
 
 export type Phase =
   | 'idle' // before the first tap, and after the intake ends
   | 'checking' // asked the server whether a brief already exists
   | 'greeting' // "are you alone?"
   | 'waitAlone' // she said she is not alone; waits for a tap
-  | 'open' // open question
-  | 'invite' // the one invitation
+  | 'open' // open question; she talks for as long as she likes
+  | 'invite' // one short follow-up question at a time
   | 'regather' // "anything more? I can wait"
   | 'think' // she asked for time: silent 2-minute wait
   | 'thinkCheck' // "kuch aur yaad aaya?"
@@ -26,8 +31,8 @@ export type Phase =
 export type ListenMode = 'normal' | 'think';
 
 export type Effect =
-  | { type: 'say'; key: string; text: string; en: string }
-  | { type: 'listen'; mode: ListenMode; fresh: boolean }
+  | { type: 'say'; key: string; text: string; en: string; interruptible: boolean }
+  | { type: 'listen'; mode: ListenMode; fresh: boolean; quietAfter?: number } // quietAfter replaces the 8/20/45 s timers
   | { type: 'stop' } // stop speaking and listening at once, waveform freezes
   | { type: 'fetchStatus' }
   | { type: 'approve'; brief: BriefInput }
@@ -36,7 +41,7 @@ export type Effect =
 
 export type Event =
   | { type: 'tap' }
-  | { type: 'utterance'; text: string }
+  | { type: 'utterance'; text: string; interrupted?: boolean } // she spoke over the app
   | { type: 'silence'; seconds: number }
   | { type: 'secondVoice' }
   | { type: 'status'; status: IntakeStatus | null }
@@ -52,6 +57,13 @@ export interface MachineState {
   /** The last question asked, repeated by "dobara" and on resume. */
   lastQuestion: Effect[];
   regatherOffers: number;
+  /** She has said something since the last question, so quiet now means "move on". */
+  heard: boolean;
+  /** "Anything else?" has been asked after the open answer. */
+  moreAsked: boolean;
+  askedGroups: Group[];
+  /** Topics the current follow-up asks about, so an answer it cannot understand is noted under them. */
+  askingItems: string[];
   noChangeRounds: number;
   urgentSaid: boolean;
   offeredRepeat: boolean;
@@ -70,6 +82,10 @@ export function initialState(lang: Lang, appointmentId: string): MachineState {
     data: emptyIntake(lang),
     lastQuestion: [],
     regatherOffers: 0,
+    heard: false,
+    moreAsked: false,
+    askedGroups: [],
+    askingItems: [],
     noChangeRounds: 0,
     urgentSaid: false,
     offeredRepeat: false,
@@ -81,17 +97,34 @@ export interface Step {
   effects: Effect[];
 }
 
-function say(s: MachineState, key: string): Effect {
-  const line = LINES[key];
-  const fill = (t: string, l: Lang | 'en') => t.replace('{doctor}', DOCTOR[l]);
-  return { type: 'say', key, text: fill(line[s.lang], s.lang), en: fill(line.en, 'en') };
+// Always heard in full: privacy, same-day care, consent, and the closing lines.
+const MUST_FINISH = new Set(['greeting', 'not_alone', 'urgent', 'summary_outro', 'sent', 'not_sent', 'discarded', 'withdrawn', 'locked_out']);
+
+function line(key: string, text: string, en: string): Effect {
+  return { type: 'say', key, text, en, interruptible: !MUST_FINISH.has(key) };
 }
-const listen = (mode: ListenMode = 'normal', fresh = true): Effect => ({ type: 'listen', mode, fresh });
+
+function say(s: MachineState, key: string): Effect {
+  const entry = LINES[key];
+  const fill = (t: string, l: Lang | 'en') => t.replace('{doctor}', DOCTOR[l]);
+  return line(key, fill(entry[s.lang], s.lang), fill(entry.en, 'en'));
+}
+const listen = (mode: ListenMode = 'normal', fresh = true, quietAfter?: number): Effect =>
+  quietAfter === undefined ? { type: 'listen', mode, fresh } : { type: 'listen', mode, fresh, quietAfter };
 
 /** Ask a question: remembered so "dobara" and resume can repeat it. */
 function ask(s: MachineState, phase: Phase, effects: Effect[], mode: ListenMode = 'normal'): Step {
-  const state = { ...s, phase, paused: false, offeredRepeat: false, lastQuestion: effects };
+  const state = { ...s, phase, paused: false, offeredRepeat: false, heard: false, lastQuestion: effects };
   return { state, effects: [...effects, listen(mode)] };
+}
+
+/** Say the current question again. Once she has started her story, that is "anything else?". */
+function repeat(s: MachineState, lead: Effect[] = []): Step {
+  if (s.phase === 'open' && s.heard) {
+    const more = say(s, 'anything_else');
+    return { state: { ...s, moreAsked: true, lastQuestion: [more] }, effects: [...lead, more, listen('normal', true, QUIET_AFTER_PROMPT)] };
+  }
+  return { state: s, effects: [...lead, ...s.lastQuestion, listen('normal', true, s.heard ? QUIET_AFTER_PROMPT : undefined)] };
 }
 
 // ---------- voice commands (v4 4.9) ----------
@@ -100,7 +133,9 @@ const CMD_PAUSE = ['ruko', 'ruk jao', 'rukiye', 'stop', 'रुको', 'रु�
 const CMD_REPEAT = ['dobara', 'dubara', 'phir se boliye', 'phir se bolo', 'fir se', 'repeat', 'दोबारा', 'फिर से बोलिए', 'फिर से', 'மீண்டும்', 'আবার', 'पुन्हा'];
 const CMD_QUIT = ['band karo', 'band kar do', 'band kijiye', 'बंद करो', 'बंद कर दो', 'बंद कीजिए', 'நிறுத்துங்கள்', 'বন্ধ করো', 'बंद करा'];
 const THINK = ['soch leti', 'soch ke', 'soch kar', 'sochne do', 'ruko zara', 'ruko jara', 'ek minute', 'thoda time', 'time chahiye', 'सोच लेती', 'सोच के', 'रुको ज़रा', 'एक मिनट', 'थोड़ा टाइम', 'யோசிக்கிறேன்', 'ভেবে দেখি', 'विचार करते'];
-const DONE = ['bas', 'bas itna', 'itna hi', 'aur kuch nahi', 'kuch nahi', 'nahi', 'nahin', 'no', 'that is all', 'बस', 'इतना ही', 'और कुछ नहीं', 'कुछ नहीं', 'नहीं', 'இல்லை', 'না', 'नाही', 'बस्स'];
+// These must be the whole utterance: "bukhar nahi" is an answer, not "I am done".
+const FINISHED = ['bas', 'bas itna', 'itna hi', 'bas itna hi', 'bas itna hi tha', 'that is all', 'aur kuch nahi', 'बस', 'बस इतना', 'इतना ही', 'बस इतना ही', 'बस इतना ही था', 'और कुछ नहीं', 'बस्स'];
+const NOTHING = ['nahi', 'nahin', 'no', 'ji nahi', 'kuch nahi', 'नहीं', 'जी नहीं', 'कुछ नहीं', 'இல்லை', 'না', 'नाही'];
 const WITHDRAW = ['wapas lo', 'wapas le lo', 'wapas lena', 'wapas', 'mat bhejo', 'hata do', 'cancel', 'वापस लो', 'वापस ले लो', 'वापस', 'मत भेजो', 'हटा दो', 'திரும்பப் பெறு', 'ফিরিয়ে নাও', 'परत घ्या'];
 const ADD_MORE = ['kuch aur batana', 'aur batana', 'aur kuch batana', 'add', 'batana hai', 'कुछ और बताना', 'और बताना', 'बताना है', 'இன்னும் சொல்ல', 'আরও বলব', 'अजून सांगायचं'];
 
@@ -121,33 +156,55 @@ function command(text: string): 'pause' | 'repeat' | 'quit' | null {
   return null;
 }
 
-function isDone(text: string): boolean {
-  return wordCount(text) <= 4 && (isOnly(text, DONE) || hasAny(normalise(text), ['bas itna', 'itna hi', 'इतना ही']));
+function isWhole(text: string, phrases: string[]): boolean {
+  const t = normalise(text);
+  return phrases.some((p) => normalise(p) === t);
 }
 
 // ---------- flow helpers ----------
 
-function addUtterance(s: MachineState, text: string): MachineState {
-  return { ...s, data: { ...s.data, utterances: [...s.data.utterances, text] } };
+/** Adds what she said. Chunks split by pauses stay one answer, so it can be quoted whole. */
+function collect(s: MachineState, phase: Phase, text: string): Step {
+  const before = s.data.utterances;
+  const utterances = s.heard ? [...before.slice(0, -1), `${before[before.length - 1]}, ${text}`] : [...before, text];
+  const lastQuestion = phase === 'open' ? [say(s, 'anything_else')] : s.lastQuestion;
+  const answers = phase === 'invite' && !s.heard && s.askingItems.length
+    ? [...(s.data.answers ?? []), { index: before.length, itemIds: s.askingItems }]
+    : s.data.answers;
+  return {
+    state: { ...s, phase, heard: true, lastQuestion, data: { ...s.data, utterances, answers } },
+    effects: [listen('normal', true, QUIET_AFTER)],
+  };
 }
 
-function toInvitation(s: MachineState): Step {
-  const inv = buildInvitation(coverageOf(s.data), s.lang);
-  if (!inv) return toRegather(s);
-  return ask(s, 'invite', [{ type: 'say', key: 'invitation', text: inv.text, en: inv.en }]);
+/** She has finished this answer: move to the next step. */
+function advance(s: MachineState): Step {
+  if (s.phase === 'open') {
+    if (s.moreAsked) return toFollowUp(s);
+    const more = say(s, 'anything_else');
+    // `heard` stays true, so quiet after this question also moves on.
+    return { state: { ...s, moreAsked: true, lastQuestion: [more] }, effects: [more, listen('normal', true, QUIET_AFTER_PROMPT)] };
+  }
+  if (s.phase === 'invite') return toFollowUp(s);
+  return toReadback(s);
+}
+
+function toFollowUp(s: MachineState): Step {
+  const next = buildFollowUp(coverageOf(s.data), s.lang, s.askedGroups);
+  if (!next) return toRegather(s);
+  return ask({ ...s, askedGroups: [...s.askedGroups, next.group], askingItems: next.itemIds }, 'invite', [line('followup', next.text, next.en)]);
 }
 
 function toRegather(s: MachineState): Step {
-  if (s.regatherOffers >= 2) return toReadback(s);
-  const key = s.regatherOffers === 0 ? 'regather' : 'regather_again';
-  return ask({ ...s, regatherOffers: s.regatherOffers + 1 }, 'regather', [say(s, key)]);
+  if (s.regatherOffers >= 1) return toReadback(s);
+  return ask({ ...s, regatherOffers: 1 }, 'regather', [say(s, 'regather')]);
 }
 
 function readbackEffects(s: MachineState): Effect[] {
   const brief = buildBrief(s.data, s.appointmentId);
   return [
     say(s, 'summary_intro'),
-    { type: 'say', key: 'summary', text: brief.summary_patient, en: brief.summary_en },
+    line('summary', brief.summary_patient, brief.summary_en),
     say(s, 'summary_outro'),
   ];
 }
@@ -187,7 +244,7 @@ export function step(s: MachineState, ev: Event): Step {
 
   if (ev.type === 'tap') {
     if (s.paused) {
-      return { state: { ...s, paused: false }, effects: [say(s, 'resume'), ...s.lastQuestion, listen()] };
+      return repeat({ ...s, paused: false }, [say(s, 'resume')]);
     }
     if (s.phase === 'idle') return { state: { ...s, phase: 'checking' }, effects: [{ type: 'fetchStatus' }] };
     if (s.phase === 'waitAlone') return ask(s, 'open', [say(s, 'open_question')]);
@@ -230,6 +287,7 @@ export function step(s: MachineState, ev: Event): Step {
       return { state: s, effects: [] };
     }
     if (['idle', 'checking', 'waitAlone', 'sending', 'withdrawing'].includes(s.phase)) return { state: s, effects: [] };
+    if (s.heard) return advance(s);
     if (ev.seconds >= 45) return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
     if (ev.seconds >= 20) return { state: { ...s, offeredRepeat: true }, effects: [say(s, 'silence_20'), listen('normal', false)] };
     if (ev.seconds >= 8) return { state: s, effects: [say(s, 'silence_8'), listen('normal', false)] };
@@ -241,14 +299,22 @@ export function step(s: MachineState, ev: Event): Step {
   if (!text) return { state: s, effects: [] };
   if (['idle', 'checking', 'waitAlone', 'sending', 'withdrawing'].includes(s.phase)) return { state: s, effects: [] };
 
+  // Someone has come in: pause and keep none of these words. At the greeting she may be greeting the app back.
+  if (s.phase !== 'greeting' && hasVisitorWord(text)) return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
+
   const cmd = command(text);
   if (cmd === 'quit') return end(s, 'discarded', 'discarded');
   if (cmd === 'pause') return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
-  if (cmd === 'repeat') return { state: s, effects: [...s.lastQuestion, listen()] };
+  if (cmd === 'repeat') return repeat(s);
   if (s.offeredRepeat && isYes(text) && wordCount(text) <= 3) {
-    return { state: { ...s, offeredRepeat: false }, effects: [...s.lastQuestion, listen()] };
+    return repeat({ ...s, offeredRepeat: false });
   }
   const st: MachineState = { ...s, offeredRepeat: false };
+
+  // A "haan" spoken over the summary is not consent: she has not heard the question yet.
+  if (ev.interrupted && (st.phase === 'readback' || st.phase === 'edit') && isYes(text) && !isRemoval(text)) {
+    return { state: { ...st, phase: 'readback' }, effects: [say(st, 'summary_outro'), listen()] };
+  }
 
   switch (st.phase) {
     case 'greeting': {
@@ -256,29 +322,34 @@ export function step(s: MachineState, ev: Event): Step {
         return { state: { ...st, phase: 'waitAlone' }, effects: [say(st, 'not_alone'), { type: 'ended', outcome: 'not_alone' }] };
       }
       // She may start describing the problem straight away.
-      if (wordCount(text) >= 5 && !isYes(text)) return toInvitation(addUtterance(st, text));
+      if (wordCount(text) >= 5 && !isYes(text)) return collect(st, 'open', text);
       return ask(st, 'open', [say(st, 'open_question')]);
     }
     case 'open':
-      return toInvitation(addUtterance(st, text));
+      if (isWhole(text, FINISHED) || isWhole(text, NOTHING)) {
+        return st.data.utterances.length ? toFollowUp(st) : { state: st, effects: [listen()] };
+      }
+      return collect(st, 'open', text);
     case 'invite':
-      if (isDone(text)) return toRegather(st);
-      return toRegather(addUtterance(st, text));
+      // "bas" ends the follow-ups; "nahi" only skips this one.
+      if (isWhole(text, FINISHED)) return toRegather(st);
+      if (isWhole(text, NOTHING)) return toFollowUp(st);
+      return collect(st, 'invite', text);
     case 'regather':
     case 'thinkCheck': {
       if (hasAny(normalise(text), THINK) && wordCount(text) <= 6) {
-        return { state: { ...st, phase: 'think', lastQuestion: [say(st, 'think_check')] }, effects: [listen('think')] };
+        return { state: { ...st, phase: 'think', heard: false, lastQuestion: [say(st, 'think_check')] }, effects: [listen('think')] };
       }
       if (st.phase === 'thinkCheck' && isYes(text) && wordCount(text) <= 3) {
         return ask(st, 'regather', [say(st, 'go_ahead')]);
       }
-      if (isDone(text)) return toReadback(st);
-      return toRegather(addUtterance(st, text));
+      if (isWhole(text, FINISHED) || isWhole(text, NOTHING)) return toReadback(st);
+      return collect(st, st.phase, text);
     }
     case 'think':
       // She started speaking during the wait: that is her addition.
-      if (isDone(text)) return toReadback(st);
-      return toRegather(addUtterance(st, text));
+      if (isWhole(text, FINISHED) || isWhole(text, NOTHING)) return toReadback(st);
+      return collect(st, 'regather', text);
     case 'readback': {
       if (isRemoval(text) && !['mat bhejo', 'मत भेजो'].map(normalise).includes(normalise(text))) return applyAndReread(st, text);
       if (isYes(text) && !isRemoval(text)) return send(st);
@@ -293,10 +364,7 @@ export function step(s: MachineState, ev: Event): Step {
     case 'postMenu': {
       const t = normalise(text);
       if (hasAny(t, ADD_MORE)) {
-        const inv = buildInvitation(st.data.prior?.coverage ?? [], st.lang);
-        const next = { ...st, regatherOffers: 0 };
-        if (!inv) return toRegather(next);
-        return ask(next, 'invite', [{ type: 'say', key: 'invitation', text: inv.text, en: inv.en }]);
+        return toFollowUp({ ...st, regatherOffers: 0, askedGroups: [] });
       }
       if (hasAny(t, WITHDRAW)) return { state: { ...st, phase: 'withdrawing' }, effects: [{ type: 'withdraw' }] };
       return ask(st, 'postMenu', [say(st, 'not_understood')]);
