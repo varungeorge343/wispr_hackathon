@@ -1,11 +1,182 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { DemoState, LocationState, ScheduleRow } from '../../../shared/types';
 import './demo.css';
 
-// Dev B: demo clock, location, cancel / no-show, reset.
+// Dev B: demo clock, location, cancel / no-show, reset (v4 section 13).
+
+const DAY = '2026-11-30';
+const JUMPS: { time: string; note: string }[] = [
+  { time: '15:30', note: 'Start of demo' },
+  { time: '16:17', note: 'Previous patient may finish' },
+  { time: '16:19', note: 'Still locked' },
+  { time: '16:21', note: 'Unlocked (slot − 10 min)' },
+  { time: '16:31', note: 'After slot start' },
+  { time: '18:46', note: 'Past 2-hour deadline' },
+];
+const LOCATIONS: { value: LocationState; label: string }[] = [
+  { value: 'UP', label: 'Uttar Pradesh → Hindi' },
+  { value: 'TN', label: 'Tamil Nadu → Tamil' },
+  { value: 'WB', label: 'West Bengal → Bengali' },
+  { value: 'MH', label: 'Maharashtra → Marathi' },
+  { value: 'unknown', label: 'Unknown → Hindi' },
+];
+
+const label12 = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`;
+};
+
+async function post(url: string, body?: unknown) {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+  if (!res.ok) throw new Error(String(res.status));
+  return res;
+}
+
 export default function DemoPanel() {
+  const [state, setState] = useState<DemoState | null>(null);
+  const [rows, setRows] = useState<ScheduleRow[]>([]);
+  const [custom, setCustom] = useState('16:20');
+  const [msg, setMsg] = useState('');
+
+  const refresh = useCallback(async () => {
+    try {
+      const [d, s] = await Promise.all([fetch('/api/demo/state'), fetch('/api/doctor/schedule')]);
+      setState((await d.json()) as DemoState);
+      setRows((await s.json()) as ScheduleRow[]);
+    } catch {
+      setMsg('Cannot reach the server.');
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const t = setInterval(refresh, 2000);
+    return () => clearInterval(t);
+  }, [refresh]);
+
+  const act = async (what: string, fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+      setMsg(what);
+    } catch {
+      setMsg(`Could not: ${what.toLowerCase()}`);
+    }
+    void refresh();
+  };
+
+  const setClock = (hhmm: string) => act(`Clock set to ${label12(hhmm)}`, () => post('/api/demo/state', { now: `${DAY}T${hhmm}:00+05:30` }));
+  const now = state?.now.slice(11, 16);
+
   return (
     <section className="demo">
       <h1>Demo panel</h1>
-      <p>Not built yet.</p>
+      <p className="demo__lead">Controls for showing the prototype. In a real deployment the clock, location and appointments come from the hospital app.</p>
+
+      <div className="demo__grid">
+        <section className="card" aria-labelledby="clock-h">
+          <h2 id="clock-h">Clock</h2>
+          <p className="demo__now" aria-live="polite">{now ? label12(now) : '—'}</p>
+          <p className="muted">30 Nov 2026. Unlock and deletion rules run on every clock change.</p>
+          <div className="jumps">
+            {JUMPS.map((j) => (
+              <button key={j.time} type="button" className={`jump${now === j.time ? ' jump--on' : ''}`} onClick={() => setClock(j.time)}>
+                <span className="jump__t">{label12(j.time)}</span>
+                <span className="jump__n">{j.note}</span>
+              </button>
+            ))}
+          </div>
+          <form
+            className="custom"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (/^\d{2}:\d{2}$/.test(custom)) void setClock(custom);
+            }}
+          >
+            <label>
+              Set time <input type="time" value={custom} onChange={(e) => setCustom(e.target.value)} />
+            </label>
+            <button type="submit" className="dbtn">Set</button>
+          </form>
+        </section>
+
+        <section className="card" aria-labelledby="loc-h">
+          <h2 id="loc-h">Patient location</h2>
+          <p className="muted">The intake starts in the main language of her state (approximate network location). Takes effect on her next tap.</p>
+          <div className="locs" role="radiogroup" aria-label="Location">
+            {LOCATIONS.map((l) => (
+              <label key={l.value} className="loc">
+                <input
+                  type="radio"
+                  name="loc"
+                  checked={state?.location_state === l.value}
+                  onChange={() => act(`Location set to ${l.label}`, () => post('/api/demo/state', { location_state: l.value }))}
+                />
+                {l.label}
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <section className="card card--wide" aria-labelledby="apt-h">
+          <h2 id="apt-h">Appointments</h2>
+          <table className="apts">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Patient</th>
+                <th>Status</th>
+                <th>Intake</th>
+                <th>Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.appointment_id}>
+                  <td>{label12(r.slot_start.slice(11, 16))}</td>
+                  <td>{r.patient_name}</td>
+                  <td>{r.status.replace('_', '-')}</td>
+                  <td>{r.intake === 'none' ? '—' : r.intake === 'locked' ? `locked until ${label12(r.unlock_at!.slice(11, 16))}` : 'unlocked'}</td>
+                  <td className="apts__btns">
+                    {r.status === 'booked' ? (
+                      <>
+                        <button type="button" className="dbtn" onClick={() => act(`${r.patient_name} cancelled`, () => post('/api/demo/appointment', { appointment_id: r.appointment_id, status: 'cancelled' }))}>
+                          Cancel
+                        </button>
+                        <button type="button" className="dbtn" onClick={() => act(`${r.patient_name} marked no-show`, () => post('/api/demo/appointment', { appointment_id: r.appointment_id, status: 'no_show' }))}>
+                          No-show
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="dbtn" onClick={() => act(`${r.patient_name} booked again`, () => post('/api/demo/appointment', { appointment_id: r.appointment_id, status: 'booked' }))}>
+                        Re-book
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted">Cancelling or marking no-show deletes that appointment's brief at once.</p>
+        </section>
+
+        <section className="card" aria-labelledby="reset-h">
+          <h2 id="reset-h">Reset</h2>
+          <p className="muted">Deletes every brief and restores the clock, location and appointments.</p>
+          <button
+            type="button"
+            className="dbtn dbtn--warn"
+            onClick={() =>
+              act('Demo reset', async () => {
+                await post('/api/demo/reset');
+                localStorage.removeItem('intake-walkthrough-seen');
+              })
+            }
+          >
+            Reset demo
+          </button>
+        </section>
+      </div>
+      <p className="demo__msg" role="status">{msg}</p>
     </section>
   );
 }

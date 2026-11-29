@@ -1,3 +1,33 @@
-.demo {
-  text-align: center;
-}
+/* Dev B: demo panel. */
+.demo { text-align: left; color: #1d1b22; }
+.demo h1 { margin: 0 0 4px; font-size: 1.5rem; }
+.demo h2 { margin: 0 0 6px; font-size: 1rem; }
+.demo__lead, .demo .muted { color: #625d6e; margin: 0 0 12px; font-size: 0.9rem; }
+.demo__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.card { background: #fff; border: 1px solid #e3e0ea; border-radius: 14px; padding: 16px 18px; }
+.card--wide { grid-column: 1 / -1; }
+.demo__now { font-size: 2rem; font-weight: 700; margin: 0; color: #4b2e83; font-variant-numeric: tabular-nums; }
+
+.jumps { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.jump { display: grid; gap: 2px; text-align: left; font: inherit; border: 1px solid #e3e0ea; border-radius: 10px; background: #faf9fc; padding: 8px 10px; cursor: pointer; }
+.jump:hover { border-color: #4b2e83; }
+.jump--on { background: #efeaf8; border-color: #4b2e83; }
+.jump__t { font-weight: 700; font-variant-numeric: tabular-nums; }
+.jump__n { font-size: 0.75rem; color: #625d6e; }
+
+.custom { display: flex; gap: 8px; align-items: center; }
+.custom input { font: inherit; padding: 4px 6px; border: 1px solid #cfcad8; border-radius: 6px; margin-left: 6px; }
+
+.locs { display: grid; gap: 6px; }
+.loc { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+
+.apts { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 0.95rem; }
+.apts th, .apts td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #eeebf2; }
+.apts th { font-size: 0.8rem; color: #625d6e; font-weight: 600; }
+.apts__btns { display: flex; gap: 6px; }
+
+.dbtn { font: inherit; font-size: 0.9rem; border: 1px solid #cfcad8; background: #fff; border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+.dbtn:hover { border-color: #4b2e83; }
+.dbtn--warn { border-color: #a1121b; color: #a1121b; }
+.dbtn:focus-visible, .jump:focus-visible { outline: 3px solid #b9a6e6; outline-offset: 2px; }
+.demo__msg { min-height: 1.5em; color: #4b2e83; font-weight: 600; }
