@@ -227,3 +227,26 @@ describe('machine', () => {
     expect(says(locked.effects)).toEqual(['locked_out']);
   });
 });
+
+describe('second languages', () => {
+  it('builds a Tamil summary and a Tamil invitation from Tamil words', () => {
+    const d = emptyIntake('ta');
+    d.utterances.push('மூன்று வாரம் வெள்ளைப்படுதல் அரிப்பு இருக்கு');
+    const brief = buildBrief(d, 'a');
+    expect(brief.terms.map((t) => t.clinical_term)).toEqual(['vaginal discharge', 'itching']);
+    expect(brief.summary_patient).toContain('வெள்ளைப்படுதல்');
+    expect(brief.summary_patient).toContain('3 வாரம்');
+    expect(brief.language_spoken).toBe('Tamil');
+    const inv = buildInvitation(brief.coverage, 'ta');
+    expect(inv!.text).toContain('நீங்கள் விரும்பினால்');
+  });
+
+  it('builds Bengali and Marathi summaries', () => {
+    const bn = emptyIntake('bn');
+    bn.utterances.push('তিন সপ্তাহ ধরে সাদা স্রাব আর চুলকানি');
+    expect(buildBrief(bn, 'a').summary_patient).toContain('সাদা স্রাব');
+    const mr = emptyIntake('mr');
+    mr.utterances.push('दोन आठवडे पांढरे पाणी आणि खाज');
+    expect(buildBrief(mr, 'a').summary_patient).toContain('पांढरे पाणी');
+  });
+});
