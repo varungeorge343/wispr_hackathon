@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DOCTOR } from '../../../shared/seed';
-import type { CoverageItem, DemoState, DoctorBrief, ScheduleRow, Term } from '../../../shared/types';
+import type { CoverageItem, DemoState, DoctorBrief, ScheduleRow } from '../../../shared/types';
 import './doctor.css';
 
 // Dev B: schedule and brief (v4 sections 2.4, 6 and 16).
@@ -147,7 +147,7 @@ export default function DoctorView() {
       </aside>
 
       <div className="work">
-        <BriefPanel view={view} rows={rows} onEnd={end} onHelp={() => setWalkthrough(true)} />
+        <BriefPanel view={view} rows={rows} onEnd={end} />
       </div>
 
       {walkthrough && <Walkthrough onClose={closeWalkthrough} />}
@@ -194,7 +194,7 @@ function Quiet({ title, children }: { title: string; children?: React.ReactNode 
   );
 }
 
-function BriefPanel({ view, rows, onEnd, onHelp }: { view: BriefView; rows: ScheduleRow[]; onEnd: (id: string) => void; onHelp: () => void }) {
+function BriefPanel({ view, rows, onEnd }: { view: BriefView; rows: ScheduleRow[]; onEnd: (id: string) => void }) {
   if (view.kind === 'none') {
     const ready = rows.filter((r) => r.intake !== 'none');
     return (
@@ -216,17 +216,14 @@ function BriefPanel({ view, rows, onEnd, onHelp }: { view: BriefView; rows: Sche
   const { brief } = view;
   const row = rows.find((r) => r.appointment_id === view.id);
   const name = row?.patient_name ?? 'Patient';
-  const byId = new Map(brief.coverage.map((c) => [c.item_id, c]));
-  const notAsked = brief.coverage.filter((c) => c.status === 'not_asked');
   const confirm = brief.terms.filter((t) => t.confidence === 'Low');
-  const what = byId.get('C1');
-  const facts = ['C2', 'C3', 'C5'].map((id) => byId.get(id)).filter((c) => c?.status === 'covered' && c.answer).map((c) => c!.answer);
+  // "What the problem is" carries the whole English summary of what she said.
+  const coverage = brief.coverage.map((c) => (c.item_id === 'C1' && c.status === 'covered' && brief.summary_en ? { ...c, answer: brief.summary_en } : c));
 
   return (
     <article className="brief" aria-label={`Intake brief for ${name}`}>
       <div className="brief__meta">
         <p className="brief__banner">Patient-reported summary. Not a diagnosis.</p>
-        <p className="brief__lang">Spoke {brief.language_spoken}</p>
       </div>
       {brief.urgent_flag && (
         <p className="urgent" role="alert">
@@ -238,54 +235,6 @@ function BriefPanel({ view, rows, onEnd, onHelp }: { view: BriefView; rows: Sche
         </p>
       )}
 
-      <p className="brief__who">
-        {name}
-        {row && <> · {clockTime(row.slot_start)} · #{row.queue_position} in queue</>}
-      </p>
-      <h2 className="chief">
-        {what?.status === 'covered' && what.answer ? what.answer : 'Reason for visit'}
-        {facts.length > 0 && <span className="chief__facts">{facts.join(' · ')}</span>}
-      </h2>
-      <p className="tip">Start from this summary. Confirm what is marked Confirm. Ask only what is under Still to ask.</p>
-
-      <div className="panels">
-        <section className="panel" aria-labelledby="words-h">
-          <h3 id="words-h">In her words</h3>
-          <p className="summary">{brief.summary_en}</p>
-          {brief.terms.length > 0 && (
-            <ul className="terms">
-              {brief.terms.map((t) => (
-                <TermLine key={t.her_phrase} term={t} />
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="panel panel--ask" aria-labelledby="ask-h">
-          <h3 id="ask-h">Still to ask</h3>
-          {notAsked.length + confirm.length === 0 ? (
-            <p className="muted">Nothing. She covered every item that applies.</p>
-          ) : (
-            <ul className="ask">
-              {confirm.map((t) => (
-                <li key={t.her_phrase}>
-                  <Dot mark="confirm" size="sm" />
-                  <span>
-                    <span className="flag">Confirm</span> She said “{t.her_phrase}” ({t.clinical_term}). Is that right?
-                  </span>
-                </li>
-              ))}
-              {notAsked.map((c) => (
-                <li key={c.item_id}>
-                  <Dot mark="na" size="sm" />
-                  <span>{c.label_en}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-
       <section className="history" aria-labelledby="hist-h">
         <div className="history__head">
           <h3 id="hist-h">History</h3>
@@ -296,41 +245,15 @@ function BriefPanel({ view, rows, onEnd, onHelp }: { view: BriefView; rows: Sche
             <span><Dot mark="confirm" size="sm" /> Confirm</span>
           </p>
         </div>
-        <Checklist coverage={brief.coverage} />
+        <Checklist coverage={coverage} confirmProblem={confirm.length > 0} />
       </section>
 
       <footer className="brief__foot">
-        <div>
-          <p>Available until you end this consultation. Deleted afterwards.</p>
-          <p className="muted">
-            Question bank and phrase list are not clinically validated. Terms are matched from a phrase list, not by a model.{' '}
-            <button type="button" className="link" onClick={onHelp}>
-              How this brief works
-            </button>
-          </p>
-        </div>
         <button type="button" className="end" onClick={() => onEnd(view.id)}>
           End consultation
         </button>
       </footer>
     </article>
-  );
-}
-
-const CONF_SIZE = { High: 'lg', Medium: 'md', Low: 'lg' } as const;
-
-function TermLine({ term }: { term: Term }) {
-  const low = term.confidence === 'Low';
-  return (
-    <li className={`term${low ? ' term--low' : ''}`}>
-      <Dot mark={low ? 'confirm' : 'covered'} size={CONF_SIZE[term.confidence]} label={`${term.confidence} confidence`} />
-      <span>
-        <span className="term__phrase">{term.her_phrase}</span>
-        <span className="term__arrow" aria-hidden="true"> → </span>
-        {term.clinical_term} <span className="term__conf">({term.confidence})</span>
-        {low && <span className="flag">Confirm with patient</span>}
-      </span>
-    </li>
   );
 }
 
@@ -345,7 +268,7 @@ const SECTIONS: { title: string; ids: RegExp }[] = [
 const STATUS_TEXT = { covered: 'Covered', did_not_share: 'Patient did not share', not_asked: 'Not asked' } as const;
 const MARK: Record<keyof typeof STATUS_TEXT, Mark> = { covered: 'covered', did_not_share: 'dns', not_asked: 'na' };
 
-function Checklist({ coverage }: { coverage: DoctorBrief['coverage'] }) {
+function Checklist({ coverage, confirmProblem }: { coverage: DoctorBrief['coverage']; confirmProblem: boolean }) {
   return (
     <div className="checklist">
       {SECTIONS.map((sec) => {
@@ -356,7 +279,7 @@ function Checklist({ coverage }: { coverage: DoctorBrief['coverage'] }) {
             <h4>{sec.title}</h4>
             <ul>
               {items.map((c) => (
-                <CheckLine key={c.item_id} item={c} />
+                <CheckLine key={c.item_id} item={c} confirm={c.item_id === 'C1' && c.status === 'covered' && confirmProblem} />
               ))}
             </ul>
           </div>
@@ -366,12 +289,16 @@ function Checklist({ coverage }: { coverage: DoctorBrief['coverage'] }) {
   );
 }
 
-function CheckLine({ item }: { item: Omit<CoverageItem, 'status'> & { status: keyof typeof STATUS_TEXT } }) {
+function CheckLine({ item, confirm }: { item: Omit<CoverageItem, 'status'> & { status: keyof typeof STATUS_TEXT }; confirm: boolean }) {
+  const mark: Mark = confirm ? 'confirm' : MARK[item.status];
   return (
-    <li className={`check check--${MARK[item.status]}`}>
-      <Dot mark={MARK[item.status]} size="sm" label={STATUS_TEXT[item.status]} />
+    <li className={`check check--${mark}`}>
+      <Dot mark={mark} size="sm" label={confirm ? 'Confirm' : STATUS_TEXT[item.status]} />
       <span className="check__label">{item.label_en}</span>
-      <span className="check__answer">{item.status === 'covered' ? item.answer || 'Covered' : STATUS_TEXT[item.status]}</span>
+      <span className="check__answer">
+        {item.status === 'covered' ? item.answer || 'Covered' : STATUS_TEXT[item.status]}
+        {confirm && <span className="flag">Confirm</span>}
+      </span>
     </li>
   );
 }

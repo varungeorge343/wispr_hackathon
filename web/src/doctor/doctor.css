@@ -191,7 +191,7 @@ main:has(> .doctor) { max-width: none; padding: 0; }
 .check__answer { color: var(--soot); }
 .check--na .check__answer, .check--dns .check__answer { color: var(--soot-2); }
 
-.brief__foot { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; margin: 8px -20px 0; padding: 14px 20px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px 6px 0 0; box-shadow: 0 -4px 14px rgb(36 32 31 / 0.08); }
+.brief__foot { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; align-items: center; gap: 24px; flex-wrap: wrap; margin: 8px -20px 0; padding: 14px 20px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px 6px 0 0; box-shadow: 0 -4px 14px rgb(36 32 31 / 0.08); }
 .brief__foot > div { display: grid; gap: 2px; }
 .brief__foot .muted { font-size: 0.9rem; }
 .link { background: none; border: 0; padding: 0; color: var(--indigo); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
