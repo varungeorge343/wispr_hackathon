@@ -7,7 +7,7 @@ Order: problem, patient flow, doctor view, privacy and deletion. Must show: the 
 - Two windows side by side: left `#patient`, right `#doctor`. Captions on (they show the English gloss for viewers).
 - Speak the patient lines yourself, or type them in the typed-input box if the room is noisy. Record system audio so the app's voice is heard.
 - Wear no headphones if you want to show that it works on speakers. If it cuts itself off, untick **Let her interrupt**.
-- Rehearse once and time it. The app speaks slowly and reads the summary twice: say `bas` instead of waiting, and cut or speed up long read-backs in editing.
+- Rehearse once and time it. The app reads the summary twice: say `bas` instead of waiting, and cut or speed up long read-backs in editing.
 - The walkthrough pop-up appears on the doctor side the first time a badge shows. Click "Got it" on camera (it is part of the story).
 
 | Time | Screen | Voiceover (English) | Action |
@@ -15,7 +15,7 @@ Order: problem, patient flow, doctor view, privacy and deletion. Must show: the 
 | 0:00–0:18 | Title card, then patient phone | "One in four Indian women can't read a form. Half would rather tell a relative than a doctor about a gynaecological symptom. In a 3-minute OPD, she stays silent and the doctor starts cold." | — |
 | 0:18–0:28 | Patient phone | "So the intake is voice only: a waveform and one button. No words on screen. It sits inside the hospital app, on her booked appointment." | Tap the button. Greeting plays. |
 | 0:28–0:50 | Patient | "It checks she's alone, then lets her talk at her own pace. A pause is fine; it waits." | Say `haan`. Then `teen hafte se neeche safed paani aa raha hai`, pause 3 seconds, `bahut khujli bhi hai`, then `bas`. |
-| 0:50–1:10 | Patient, captions | "Then one short follow-up, not an interview. She already said how long and how bad, so it asks only about colour and smell, and she can skip it." | Let the question play; point at the caption. Say `paani peela sa hai, badboo nahi hai`, then `bas`. |
+| 0:50–1:10 | Patient, captions | "Then one short follow-up, not an interview. She already said how long and how bad, so it asks only about colour and smell, and she can skip it." | Let the question play; point at the caption. Say `ab paani peela sa ho gaya hai, badboo nahi hai`, then `bas`. |
 | 1:10–1:28 | Patient | "If someone walks in, a greeting or a different voice pauses it at once, and keeps none of their words." | At "Anything more?", have a second person say `namaste`. Show the pause. Tap to resume. |
 | 1:28–1:38 | Patient | "She picks up where she left off." | Say `badh raha hai, ghar ka nuskha kiya`, then `bas`. |
 | 1:38–2:02 | Patient | "It reads the summary back in her language and asks before sending. She corrects it by voice." | At the read-back say `nahi`, then `do mahine, teen hafte nahi`. Corrected summary plays. Say `haan` → "हाँ, भेज दिया।" |

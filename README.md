@@ -37,7 +37,7 @@ Start with **Demo panel → Reset**. On **Patient**, tap the button and answer e
 | Are you alone? | `haan` |
 | What is troubling you? | `teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai` |
 | *(you have finished)* | `bas` |
-| Colour and smell of the discharge? | `paani peela sa hai, badboo nahi hai` |
+| Colour and smell of the discharge? | `ab paani peela sa ho gaya hai, badboo nahi hai` |
 | *(you have finished)* | `bas` |
 | Anything more? | `badh raha hai, ghar ka nuskha kiya` |
 | *(you have finished)* | `bas` |
@@ -71,7 +71,7 @@ Other scenarios:
 - **The transcript is not sent to our server.** Only the summary she approved, the term list and the history checklist are sent (`POST /api/intake/approve`). The transcript is cleared from memory when the intake ends.
 - **English for the doctor:** the brief uses clinical terms. Where an answer was not understood it says "not understood: ask her" instead of guessing. Matches that could mean more than one thing are marked "Confirm".
 - **The server** (`server/`) holds briefs in memory only and enforces the access window: unlock at the earlier of slot − 10 min or the previous patient finishing, never before slot − 30 min; delete on end consultation, next consultation started, cancel, no-show, withdrawal, or slot + 2 hours. Items she removed are shown to the doctor as "Not asked". It never logs request bodies.
-- **Voice** uses the browser's Web Speech API: recognition in `hi-IN`, `ta-IN`, `bn-IN` or `mr-IN`, and a female voice at 0.85 speed. To allow interrupting, recognition stays on while the app speaks, and words matching the app's own sentence are ignored.
+- **Voice** uses the browser's Web Speech API: recognition in `hi-IN`, `ta-IN`, `bn-IN` or `mr-IN`, and a female voice at 1x speed. To allow interrupting, recognition stays on while the app speaks, and words matching the app's own sentence are ignored.
 - **Second voice:** the app learns her pitch and loudness from the first 2 seconds she speaks. About 0.8 seconds of clearly different pitch (over 30%), at a quarter of her loudness or more, within the last 3 seconds of voice, pauses the intake. "Simulate second voice" does the same on demand.
 
 ## Honest limits
@@ -85,11 +85,6 @@ Other scenarios:
 - Interrupting depends on the speakers and the room. If the app cuts itself off, switch off "Let her interrupt".
 - Tamil, Bengali and Marathi lines are prototype translations, not yet checked by native speakers. Some browsers have no voice for them; Edge usually has more Indian voices.
 - The question bank and glossary are not clinically validated.
-
-## Built with Wispr Flow
-
-<!-- TODO (team): replace with what is true, e.g. which parts were dictated with Wispr Flow. -->
-Wispr Flow is the team's build and dictation tool. It is not part of the patient's speech stack.
 
 ## Project layout
 

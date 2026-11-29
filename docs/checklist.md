@@ -71,7 +71,7 @@ Status as of 29 Nov 2026. ✅ done and verified · 🟡 done, needs a human chec
 | B4                                                                                    | Fresh-clone Docker test; README                                                                        | ✅                                                                               |
 | B5                                                                                    | Deck PDF with four sections as text                                                                    | ✅ `docs/deck.pdf`                                                             |
 | Doctor view items                                                                     | "Not a diagnosis" line, urgent banner, history table with Confirm marks, End consultation, badge texts | ✅ (tip, term list, Still to ask, language and footer note removed by the owner) |
-| README: one-command start, Chrome/Edge, typed fallback, honest limits, Wispr Flow use | 🟡 Wispr Flow section has a TODO for you                                                               |                                                                                  |
+| README: one-command start, Chrome/Edge, typed fallback, honest limits | ✅ (Wispr Flow section removed by the owner) |
 
 ## 6. Checkpoints (plan §9)
 
