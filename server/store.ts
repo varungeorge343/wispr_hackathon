@@ -1,3 +1,294 @@
-// Dev B: in-memory store, demo clock, unlock and deletion rules.
-// Seed data is in shared/seed.ts.
-export {};
+// Dev B: in-memory store, demo clock, unlock and deletion rules (v4 section 5).
+// Seed data is in shared/seed.ts. Nothing here is written to disk, and nothing logs content.
+import { APPOINTMENTS, INITIAL_DEMO_STATE, type SeedAppointment } from '../shared/seed';
+import type { BriefInput, DemoState, DoctorBrief, IntakeStatus, LocationState, ScheduleRow } from '../shared/types';
+
+type AptStatus = ScheduleRow['status'];
+const MIN = 60_000;
+const LOCATIONS: LocationState[] = ['UP', 'TN', 'WB', 'MH', 'unknown'];
+const IST_OFFSET = 330 * MIN;
+
+interface Appointment extends SeedAppointment {
+  status: AptStatus;
+  completed_at?: number;
+}
+
+interface StoredBrief {
+  input: BriefInput;
+  created_at: number;
+  opened: boolean;
+}
+
+export interface AuditEntry {
+  at: string;
+  appointment_id: string;
+  event: 'created' | 'updated' | 'unlocked' | 'opened' | 'withdrawn' | 'deleted';
+  reason?: string;
+}
+
+export interface Result<T = unknown> {
+  code: number;
+  body: T;
+}
+
+/** ISO string in India time, e.g. 2026-11-30T16:20:00+05:30. */
+export function toIST(ms: number): string {
+  return `${new Date(ms + IST_OFFSET).toISOString().slice(0, 19)}+05:30`;
+}
+
+export function createStore() {
+  let now = 0;
+  let location: LocationState = 'UP';
+  let appointments = new Map<string, Appointment>();
+  let briefs = new Map<string, StoredBrief>();
+  let audit: AuditEntry[] = [];
+  const unlockLogged = new Set<string>();
+
+  function reset() {
+    now = Date.parse(INITIAL_DEMO_STATE.now);
+    location = INITIAL_DEMO_STATE.location_state;
+    appointments = new Map(APPOINTMENTS.map((a) => [a.appointment_id, { ...a, status: 'booked' as AptStatus }]));
+    briefs = new Map();
+    audit = [];
+    unlockLogged.clear();
+  }
+  reset();
+
+  const log = (appointment_id: string, event: AuditEntry['event'], reason?: string) => {
+    audit.push({ at: toIST(now), appointment_id, event, ...(reason ? { reason } : {}) });
+  };
+
+  const slotStart = (a: Appointment) => Date.parse(a.slot_start);
+
+  function previous(a: Appointment): Appointment | undefined {
+    return [...appointments.values()].find((p) => p.doctor_id === a.doctor_id && p.queue_position === a.queue_position - 1);
+  }
+
+  /** Earlier of (slot − 10 min) or the previous patient finishing, never before slot − 30 min. */
+  function unlockAt(a: Appointment): number {
+    const start = slotStart(a);
+    let at = start - 10 * MIN;
+    const prev = previous(a);
+    if (prev?.status === 'completed' && prev.completed_at !== undefined) at = Math.min(at, prev.completed_at);
+    return Math.max(at, start - 30 * MIN);
+  }
+
+  const deleteBy = (a: Appointment) => slotStart(a) + (a.slot_minutes + 120) * MIN;
+
+  function remove(id: string, reason: string) {
+    if (briefs.delete(id)) {
+      log(id, reason === 'withdrawn' ? 'withdrawn' : 'deleted', reason);
+      unlockLogged.delete(id);
+    }
+  }
+
+  /** Hard-deletes every brief whose time is up or whose appointment is over. Runs on every read. */
+  function sweep() {
+    for (const id of [...briefs.keys()]) {
+      const a = appointments.get(id);
+      if (!a) remove(id, 'appointment missing');
+      else if (a.status === 'cancelled') remove(id, 'cancelled');
+      else if (a.status === 'no_show') remove(id, 'no-show');
+      else if (a.status === 'completed') remove(id, 'consultation ended');
+      else if (now >= deleteBy(a)) remove(id, 'deadline passed');
+      else if (now >= unlockAt(a) && !unlockLogged.has(id)) {
+        unlockLogged.add(id);
+        log(id, 'unlocked');
+      }
+    }
+  }
+
+  function briefState(id: string): 'none' | 'locked' | 'unlocked' | 'opened' {
+    const b = briefs.get(id);
+    const a = appointments.get(id);
+    if (!b || !a) return 'none';
+    if (now < unlockAt(a)) return 'locked';
+    return b.opened ? 'opened' : 'unlocked';
+  }
+
+  function intakeStatus(id: string): IntakeStatus {
+    const state = briefState(id);
+    if (state === 'none') return { status: 'none' };
+    if (state === 'locked') return { status: 'locked', brief: briefs.get(id)!.input };
+    return { status: 'unlocked' };
+  }
+
+  return {
+    reset,
+    audit: () => audit.slice(),
+
+    demoState(): DemoState {
+      return { now: toIST(now), location_state: location };
+    },
+
+    setDemoState(partial: unknown): Result<DemoState | { error: string }> {
+      const p = (partial ?? {}) as Partial<DemoState>;
+      if (p.now !== undefined) {
+        const t = typeof p.now === 'string' ? Date.parse(p.now) : NaN;
+        if (Number.isNaN(t)) return { code: 400, body: { error: 'now must be an ISO time' } };
+        now = t;
+      }
+      if (p.location_state !== undefined) {
+        if (!LOCATIONS.includes(p.location_state)) return { code: 400, body: { error: 'unknown location' } };
+        location = p.location_state;
+      }
+      sweep();
+      return { code: 200, body: { now: toIST(now), location_state: location } };
+    },
+
+    approve(body: unknown): Result<IntakeStatus | { error: string }> {
+      if (!isBriefInput(body)) return { code: 400, body: { error: 'bad brief' } };
+      sweep();
+      const a = appointments.get(body.appointment_id);
+      if (!a) return { code: 404, body: { error: 'no such appointment' } };
+      if (a.status !== 'booked') return { code: 409, body: { error: 'appointment is not open' } };
+      if (now >= slotStart(a)) return { code: 409, body: { error: 'past slot start' } };
+      const state = briefState(a.appointment_id);
+      if (state === 'unlocked' || state === 'opened') return { code: 409, body: { error: 'already unlocked' } };
+      const existed = briefs.has(a.appointment_id);
+      briefs.set(a.appointment_id, { input: sanitise(body), created_at: now, opened: false });
+      log(a.appointment_id, existed ? 'updated' : 'created');
+      sweep(); // a brief sent after unlock time is unlocked on arrival
+      return { code: 200, body: intakeStatus(a.appointment_id) };
+    },
+
+    status(id: string): Result<IntakeStatus> {
+      sweep();
+      return { code: 200, body: intakeStatus(id) };
+    },
+
+    withdraw(body: unknown): Result<IntakeStatus | { error: string }> {
+      const id = (body as { appointment_id?: unknown })?.appointment_id;
+      if (typeof id !== 'string') return { code: 400, body: { error: 'appointment_id required' } };
+      sweep();
+      const state = briefState(id);
+      if (state === 'unlocked' || state === 'opened') return { code: 409, body: { error: 'already unlocked' } };
+      remove(id, 'withdrawn');
+      return { code: 200, body: { status: 'none' } };
+    },
+
+    schedule(): ScheduleRow[] {
+      sweep();
+      return [...appointments.values()]
+        .sort((x, y) => x.queue_position - y.queue_position)
+        .map((a) => {
+          const state = briefState(a.appointment_id);
+          const row: ScheduleRow = {
+            appointment_id: a.appointment_id,
+            patient_name: a.patient_name,
+            slot_start: a.slot_start,
+            queue_position: a.queue_position,
+            status: a.status,
+            intake: state === 'opened' ? 'unlocked' : state,
+          };
+          if (state !== 'none') row.unlock_at = toIST(unlockAt(a));
+          return row;
+        });
+    },
+
+    doctorBrief(id: string): Result<DoctorBrief | { unlock_at: string } | { error: string }> {
+      sweep();
+      const a = appointments.get(id);
+      const b = briefs.get(id);
+      if (!a || !b) return { code: 404, body: { error: 'no brief' } };
+      if (briefState(id) === 'locked') return { code: 423, body: { unlock_at: toIST(unlockAt(a)) } };
+      if (!b.opened) {
+        b.opened = true;
+        log(id, 'opened');
+      }
+      const { summary_patient: _hidden, coverage, ...rest } = b.input;
+      void _hidden;
+      return {
+        code: 200,
+        body: {
+          ...rest,
+          // Nothing shows that she removed something: "removed" reads as "not asked".
+          coverage: coverage.map((c) => ({ ...c, status: c.status === 'removed' ? 'not_asked' : c.status, answer: c.status === 'covered' ? c.answer : '' })),
+          state: 'opened',
+          unlock_at: toIST(unlockAt(a)),
+          delete_by: toIST(deleteBy(a)),
+        },
+      };
+    },
+
+    start(body: unknown): Result<{ ok: true } | { error: string }> {
+      const a = appointmentFrom(body);
+      if (!a) return { code: 404, body: { error: 'no such appointment' } };
+      if (a.status !== 'booked') return { code: 409, body: { error: 'appointment is not open' } };
+      // Starting the next patient without ending this one ends it, and deletes its brief.
+      for (const other of appointments.values()) {
+        if (other !== a && other.doctor_id === a.doctor_id && other.status === 'in_consult') {
+          other.status = 'completed';
+          other.completed_at = now;
+          remove(other.appointment_id, 'next consultation started');
+        }
+      }
+      a.status = 'in_consult';
+      sweep();
+      return { code: 200, body: { ok: true } };
+    },
+
+    end(body: unknown): Result<{ ok: true } | { error: string }> {
+      const a = appointmentFrom(body);
+      if (!a) return { code: 404, body: { error: 'no such appointment' } };
+      a.status = 'completed';
+      a.completed_at = now;
+      remove(a.appointment_id, 'consultation ended');
+      sweep();
+      return { code: 200, body: { ok: true } };
+    },
+
+    setAppointmentStatus(body: unknown): Result<{ ok: true } | { error: string }> {
+      const a = appointmentFrom(body);
+      const status = (body as { status?: unknown })?.status;
+      if (!a) return { code: 404, body: { error: 'no such appointment' } };
+      const allowed: AptStatus[] = ['booked', 'in_consult', 'completed', 'cancelled', 'no_show'];
+      if (!allowed.includes(status as AptStatus)) return { code: 400, body: { error: 'bad status' } };
+      a.status = status as AptStatus;
+      if (a.status === 'completed') a.completed_at = now;
+      else delete a.completed_at;
+      sweep();
+      return { code: 200, body: { ok: true } };
+    },
+  };
+
+  function appointmentFrom(body: unknown): Appointment | undefined {
+    const id = (body as { appointment_id?: unknown })?.appointment_id;
+    return typeof id === 'string' ? appointments.get(id) : undefined;
+  }
+}
+
+// ---------- validation ----------
+
+const str = (v: unknown, max = 4000): v is string => typeof v === 'string' && v.length <= max;
+
+function isBriefInput(b: unknown): b is BriefInput {
+  if (!b || typeof b !== 'object') return false;
+  const x = b as Record<string, unknown>;
+  if (!str(x.appointment_id, 100) || !str(x.language_spoken, 100) || !str(x.summary_patient) || !str(x.summary_en)) return false;
+  if (typeof x.urgent_flag !== 'boolean' || (x.urgent_reason !== undefined && !str(x.urgent_reason, 300))) return false;
+  if (!Array.isArray(x.terms) || x.terms.length > 100 || !Array.isArray(x.coverage) || x.coverage.length > 100) return false;
+  const confidences = ['High', 'Medium', 'Low'];
+  const terms = x.terms.every((t: Record<string, unknown>) => t && str(t.her_phrase, 200) && str(t.clinical_term, 200) && confidences.includes(t.confidence as string) && (t.source === 'dictionary' || t.source === 'model'));
+  const statuses = ['covered', 'did_not_share', 'not_asked', 'removed'];
+  const coverage = x.coverage.every((c: Record<string, unknown>) => c && str(c.item_id, 20) && str(c.label_en, 200) && statuses.includes(c.status as string) && str(c.answer, 1000));
+  return terms && coverage;
+}
+
+/** Keeps only the contract's fields. */
+function sanitise(b: BriefInput): BriefInput {
+  const out: BriefInput = {
+    appointment_id: b.appointment_id,
+    language_spoken: b.language_spoken,
+    summary_patient: b.summary_patient,
+    summary_en: b.summary_en,
+    terms: b.terms.map(({ her_phrase, clinical_term, confidence, source }) => ({ her_phrase, clinical_term, confidence, source })),
+    coverage: b.coverage.map(({ item_id, label_en, status, answer }) => ({ item_id, label_en, status, answer: status === 'covered' ? answer : '' })),
+    urgent_flag: b.urgent_flag,
+  };
+  if (b.urgent_reason) out.urgent_reason = b.urgent_reason;
+  return out;
+}
+
+export type Store = ReturnType<typeof createStore>;
+export const store = createStore();

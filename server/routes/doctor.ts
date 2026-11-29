@@ -1,14 +1,27 @@
-import { Router, type RequestHandler } from 'express';
+import { Router } from 'express';
+import { store } from '../store';
 
-// Dev B: replace each stub. Shapes are in shared/types.ts.
-const todo: RequestHandler = (_req, res) => {
-  res.status(501).json({ error: 'not implemented' });
-};
-
+// Dev B: the doctor side. The brief is readable only from unlock until the consultation ends.
 const router = Router();
-router.get('/schedule', todo);
-router.get('/brief/:appointmentId', todo);
-router.post('/start', todo);
-router.post('/end', todo);
+
+router.get('/schedule', (_req, res) => {
+  res.json(store.schedule());
+});
+
+router.get('/brief/:appointmentId', (req, res) => {
+  const r = store.doctorBrief(req.params.appointmentId);
+  res.set('Cache-Control', 'no-store');
+  res.status(r.code).json(r.body);
+});
+
+router.post('/start', (req, res) => {
+  const r = store.start(req.body);
+  res.status(r.code).json(r.body);
+});
+
+router.post('/end', (req, res) => {
+  const r = store.end(req.body);
+  res.status(r.code).json(r.body);
+});
 
 export default router;

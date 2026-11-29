@@ -1,14 +1,26 @@
-import { Router, type RequestHandler } from 'express';
+import { Router } from 'express';
+import { store } from '../store';
 
-// Dev B: replace each stub. Shapes are in shared/types.ts.
-const todo: RequestHandler = (_req, res) => {
-  res.status(501).json({ error: 'not implemented' });
-};
-
+// Dev B: demo controls. The clock drives every unlock and deletion rule.
 const router = Router();
-router.get('/state', todo);
-router.post('/state', todo);
-router.post('/appointment', todo);
-router.post('/reset', todo);
+
+router.get('/state', (_req, res) => {
+  res.json(store.demoState());
+});
+
+router.post('/state', (req, res) => {
+  const r = store.setDemoState(req.body);
+  res.status(r.code).json(r.body);
+});
+
+router.post('/appointment', (req, res) => {
+  const r = store.setAppointmentStatus(req.body);
+  res.status(r.code).json(r.body);
+});
+
+router.post('/reset', (_req, res) => {
+  store.reset();
+  res.json({ ok: true });
+});
 
 export default router;
