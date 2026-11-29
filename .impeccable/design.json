@@ -1,0 +1,534 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T07:40:31.430323+00:00",
+  "title": "Design System: Voice Intake",
+  "extensions": {
+    "colorMeta": {
+      "kaavi": {
+        "role": "primary",
+        "displayName": "Red-Oxide Kaavi",
+        "canonical": "#7e2f22",
+        "tonalRamp": [
+          "#260e0a",
+          "#3f1811",
+          "#582118",
+          "#6f291e",
+          "#98594e",
+          "#b88d85",
+          "#d8c1bd",
+          "#f2eae9"
+        ]
+      },
+      "kaavi-deep": {
+        "role": "primary",
+        "displayName": "Deep Kaavi",
+        "canonical": "#5e2219",
+        "tonalRamp": [
+          "#1c0a08",
+          "#2f110c",
+          "#421812",
+          "#531e16",
+          "#7e4e47",
+          "#a68580",
+          "#cfbdba",
+          "#efe9e8"
+        ]
+      },
+      "kaavi-ink": {
+        "role": "primary",
+        "displayName": "Kaavi Ink",
+        "canonical": "#f6ede6",
+        "tonalRamp": [
+          "#4a4745",
+          "#7b7673",
+          "#aca6a1",
+          "#d8d1ca",
+          "#f8f1eb",
+          "#faf5f1",
+          "#fcfaf8",
+          "#fefdfc"
+        ]
+      },
+      "kaavi-muted-ink": {
+        "role": "primary",
+        "displayName": "Muted Kaavi Ink",
+        "canonical": "#e6cfc4",
+        "tonalRamp": [
+          "#453e3b",
+          "#736862",
+          "#a19189",
+          "#cab6ac",
+          "#ebd9d0",
+          "#f1e5df",
+          "#f8f1ed",
+          "#fcfaf9"
+        ]
+      },
+      "turmeric": {
+        "role": "secondary",
+        "displayName": "Turmeric",
+        "canonical": "#e3a21a",
+        "tonalRamp": [
+          "#443108",
+          "#72510d",
+          "#9f7112",
+          "#c88f17",
+          "#e9b548",
+          "#f0cc81",
+          "#f7e3ba",
+          "#fcf6e8"
+        ]
+      },
+      "turmeric-ink": {
+        "role": "secondary",
+        "displayName": "Turmeric Ink",
+        "canonical": "#7a5200",
+        "tonalRamp": [
+          "#251900",
+          "#3d2900",
+          "#553900",
+          "#6b4800",
+          "#957533",
+          "#b6a073",
+          "#d7cbb2",
+          "#f2eee6"
+        ]
+      },
+      "turmeric-bg": {
+        "role": "secondary",
+        "displayName": "Turmeric Wash",
+        "canonical": "#fbefd2",
+        "tonalRamp": [
+          "#4b483f",
+          "#7e7869",
+          "#b0a793",
+          "#ddd2b9",
+          "#fcf2db",
+          "#fdf6e6",
+          "#fefaf2",
+          "#fffdfa"
+        ]
+      },
+      "indigo": {
+        "role": "tertiary",
+        "displayName": "Indigo",
+        "canonical": "#2b3a67",
+        "tonalRamp": [
+          "#0d111f",
+          "#161d34",
+          "#1e2948",
+          "#26335b",
+          "#556185",
+          "#8a93ab",
+          "#bfc4d1",
+          "#eaebf0"
+        ]
+      },
+      "lime": {
+        "role": "neutral",
+        "displayName": "Lime-Wash",
+        "canonical": "#f2f4f1",
+        "tonalRamp": [
+          "#494948",
+          "#797a78",
+          "#a9aba9",
+          "#d5d7d4",
+          "#f5f6f4",
+          "#f8f9f7",
+          "#fbfcfb",
+          "#fefefe"
+        ]
+      },
+      "lime-2": {
+        "role": "neutral",
+        "displayName": "Lime-Wash Deep",
+        "canonical": "#e7ebe5",
+        "tonalRamp": [
+          "#454745",
+          "#747672",
+          "#a2a4a0",
+          "#cbcfca",
+          "#ecefea",
+          "#f2f4f1",
+          "#f8f9f7",
+          "#fdfdfc"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#fbfcfa",
+        "tonalRamp": [
+          "#4b4c4b",
+          "#7e7e7d",
+          "#b0b0af",
+          "#dddedc",
+          "#fcfdfb",
+          "#fdfdfc",
+          "#fefefe",
+          "#fffffe"
+        ]
+      },
+      "soot": {
+        "role": "neutral",
+        "displayName": "Soot",
+        "canonical": "#24201f",
+        "tonalRamp": [
+          "#0b0a09",
+          "#121010",
+          "#191616",
+          "#201c1b",
+          "#504d4c",
+          "#878484",
+          "#bdbcbc",
+          "#e9e9e9"
+        ]
+      },
+      "soot-2": {
+        "role": "neutral",
+        "displayName": "Soft Soot",
+        "canonical": "#4f4946",
+        "tonalRamp": [
+          "#181615",
+          "#282423",
+          "#373331",
+          "#46403e",
+          "#726d6b",
+          "#9e9b99",
+          "#cac8c8",
+          "#ededec"
+        ]
+      },
+      "pulli": {
+        "role": "neutral",
+        "displayName": "Pulli",
+        "canonical": "#c3c9c0",
+        "tonalRamp": [
+          "#3b3c3a",
+          "#626460",
+          "#888d86",
+          "#acb1a9",
+          "#cfd4cd",
+          "#dee1dc",
+          "#edefec",
+          "#f9faf9"
+        ]
+      },
+      "pulli-bare": {
+        "role": "neutral",
+        "displayName": "Bare Pulli",
+        "canonical": "#8d948a",
+        "tonalRamp": [
+          "#2a2c29",
+          "#464a45",
+          "#636861",
+          "#7c8279",
+          "#a4a9a1",
+          "#c0c4bf",
+          "#dddfdc",
+          "#f4f4f3"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#d6dbd2",
+        "tonalRamp": [
+          "#40423f",
+          "#6b6e69",
+          "#969993",
+          "#bcc1b9",
+          "#dee2db",
+          "#e8ebe6",
+          "#f3f4f2",
+          "#fbfbfa"
+        ]
+      },
+      "control-border": {
+        "role": "neutral",
+        "displayName": "Control Border",
+        "canonical": "#b9bfb5",
+        "tonalRamp": [
+          "#383936",
+          "#5c605a",
+          "#82867f",
+          "#a3a89f",
+          "#c7ccc4",
+          "#d8dcd6",
+          "#eaece9",
+          "#f8f9f8"
+        ]
+      },
+      "urgent": {
+        "role": "error",
+        "displayName": "Urgent",
+        "canonical": "#a3161e",
+        "tonalRamp": [
+          "#310709",
+          "#520b0f",
+          "#720f15",
+          "#8f131a",
+          "#b5454b",
+          "#cc7f83",
+          "#e3b9bc",
+          "#f6e8e8"
+        ]
+      },
+      "urgent-bg": {
+        "role": "error",
+        "displayName": "Urgent Wash",
+        "canonical": "#fbe6e4",
+        "tonalRamp": [
+          "#4b4544",
+          "#7e7372",
+          "#b0a1a0",
+          "#ddcac9",
+          "#fcebe9",
+          "#fdf1f0",
+          "#fef8f7",
+          "#fffcfc"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The chief complaint line only (40px, 2rem under 860px)."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Rail clock; tabular figures for every time."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Doctor name on the rail, demo title, quiet-state and dialog headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Chief-complaint facts line in kaavi."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All readable text; summary at 1.05rem/1.55, max 68ch."
+      },
+      "body-secondary": {
+        "displayName": "Body secondary",
+        "purpose": "Patient line, language, footer meta, notes."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase panel headings, table headers, caption speaker labels."
+      }
+    },
+    "shadows": [
+      {
+        "name": "soft-lift",
+        "value": "0 1px 2px rgb(36 32 31 / 0.05)",
+        "purpose": "Every panel and tool card; the default."
+      },
+      {
+        "name": "action-lift",
+        "value": "0 2px 6px rgb(94 34 25 / 0.25)",
+        "purpose": "End consultation only."
+      },
+      {
+        "name": "dialog",
+        "value": "0 18px 40px rgb(36 32 31 / 0.3)",
+        "purpose": "First-use walkthrough over a rgb(36 32 31 / 0.5) scrim."
+      },
+      {
+        "name": "device",
+        "value": "0 24px 48px rgb(36 32 31 / 0.22), 0 2px 6px rgb(36 32 31 / 0.18)",
+        "purpose": "Patient phone mock only."
+      },
+      {
+        "name": "mic",
+        "value": "0 10px 22px rgb(94 34 25 / 0.32)",
+        "purpose": "Patient mic button at rest."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-ease",
+        "value": "0.15s ease-out",
+        "purpose": "Background and border changes on buttons, rail picks, jumps."
+      },
+      {
+        "name": "mic-ease",
+        "value": "0.25s ease-out",
+        "purpose": "Mic background and shadow between voice states; press 0.15s to scale(0.96)."
+      },
+      {
+        "name": "breathe",
+        "value": "1.8s ease-in-out infinite, scale(1.035) at 50%",
+        "purpose": "Mic while the app speaks."
+      },
+      {
+        "name": "ring",
+        "value": "1.8s ease-out infinite, box-shadow 0 to 24px indigo fading out",
+        "purpose": "Mic while listening to her."
+      },
+      {
+        "name": "kolam-draw",
+        "value": "4s single stroke-on from speech start, then held (14s loop while thinking)",
+        "purpose": "The app's voice drawing the kolam line."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "No transitions in the doctor view, no breathe/ring, static completed kolam."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "view-collapse",
+        "value": "820px",
+        "purpose": "Patient and demo grids to one column."
+      },
+      {
+        "name": "doctor-collapse",
+        "value": "860px",
+        "purpose": "Rail becomes a tile band; panels and checklist stack."
+      }
+    ],
+    "constraints": [
+      "One CSS file per view folder and no shared stylesheet (repo rule): tokens are declared on :root in doctor.css and repeated as literal hex in patient.css and demo.css.",
+      "web/index.html is frozen: the page frame (body, .switch nav, :root custom properties) is restyled from doctor.css."
+    ]
+  },
+  "components": [
+    {
+      "name": "Status Dots",
+      "kind": "custom",
+      "refersTo": "dot",
+      "description": "The pulli dot status system: covered, did not share, not asked, confirm; diameter is confidence.",
+      "html": "<div class=\"ds-dots\"><span><i class=\"ds-dot ds-dot--covered ds-dot--lg\"></i> High, covered</span><span><i class=\"ds-dot ds-dot--covered ds-dot--md\"></i> Medium, covered</span><span><i class=\"ds-dot ds-dot--dns\"></i> Patient did not share</span><span><i class=\"ds-dot ds-dot--na\"></i> Not asked</span><span><i class=\"ds-dot ds-dot--confirm ds-dot--lg\"></i> <b class=\"ds-flag\">Confirm</b></span></div>",
+      "css": ":host{--kaavi:#7e2f22;--kaavi-deep:#5e2219;--kaavi-ink:#f6ede6;--lime:#f2f4f1;--lime-2:#e7ebe5;--paper:#fbfcfa;--soot:#24201f;--soot-2:#4f4946;--pulli:#c3c9c0;--rule:#d6dbd2;--turmeric:#e3a21a;--turmeric-ink:#7a5200;--indigo:#2b3a67;--urgent:#a3161e;--urgent-bg:#fbe6e4;--font:'Mukta','Noto Sans Devanagari','Segoe UI',system-ui,sans-serif;font-family:var(--font);color:var(--soot);} .ds-dot{display:inline-block;flex:none;border-radius:50%;box-sizing:border-box;vertical-align:middle;width:11px;height:11px;} .ds-dot--lg{width:13px;height:13px;} .ds-dot--md{width:9px;height:9px;margin:2px;} .ds-dot--covered{background:var(--soot);} .ds-dot--dns{border:2px solid var(--soot);} .ds-dot--na{width:5px;height:5px;margin:3px;background:#8d948a;} .ds-dot--confirm{border:3px solid var(--turmeric);} .ds-dots{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:0.9rem;background:var(--lime);padding:14px;} .ds-dots span{display:inline-flex;align-items:center;gap:8px;} .ds-flag{color:var(--turmeric-ink);font-weight:700;font-size:0.85rem;}"
+    },
+    {
+      "name": "End Consultation",
+      "kind": "button",
+      "refersTo": "button-end",
+      "description": "The one filled action on the brief.",
+      "html": "<button class=\"ds-end\">End consultation</button>",
+      "css": ":host{--kaavi:#7e2f22;--kaavi-deep:#5e2219;--kaavi-ink:#f6ede6;--lime:#f2f4f1;--lime-2:#e7ebe5;--paper:#fbfcfa;--soot:#24201f;--soot-2:#4f4946;--pulli:#c3c9c0;--rule:#d6dbd2;--turmeric:#e3a21a;--turmeric-ink:#7a5200;--indigo:#2b3a67;--urgent:#a3161e;--urgent-bg:#fbe6e4;--font:'Mukta','Noto Sans Devanagari','Segoe UI',system-ui,sans-serif;font-family:var(--font);color:var(--soot);} .ds-end{background:var(--kaavi);color:#fff;border:0;border-radius:6px;padding:12px 22px;font:700 1rem var(--font);cursor:pointer;box-shadow:0 2px 6px rgb(94 34 25 / 0.25);transition:background 0.15s ease-out;} .ds-end:hover{background:var(--kaavi-deep);} .ds-end:focus-visible{outline:2px solid var(--indigo);outline-offset:2px;}"
+    },
+    {
+      "name": "Tool Button",
+      "kind": "button",
+      "refersTo": "button-tool",
+      "description": "Plain control in demo tools; submit and warn variants.",
+      "html": "<div class=\"ds-row\"><button class=\"ds-tbtn\">Simulate second voice</button><button class=\"ds-tbtn ds-tbtn--primary\">Send</button><button class=\"ds-tbtn ds-tbtn--warn\">Cancel</button></div>",
+      "css": ":host{--kaavi:#7e2f22;--kaavi-deep:#5e2219;--kaavi-ink:#f6ede6;--lime:#f2f4f1;--lime-2:#e7ebe5;--paper:#fbfcfa;--soot:#24201f;--soot-2:#4f4946;--pulli:#c3c9c0;--rule:#d6dbd2;--turmeric:#e3a21a;--turmeric-ink:#7a5200;--indigo:#2b3a67;--urgent:#a3161e;--urgent-bg:#fbe6e4;--font:'Mukta','Noto Sans Devanagari','Segoe UI',system-ui,sans-serif;font-family:var(--font);color:var(--soot);} .ds-row{display:flex;gap:10px;flex-wrap:wrap;} .ds-tbtn{font:0.92rem var(--font);border:1px solid #b9bfb5;background:var(--paper);color:var(--soot);border-radius:6px;padding:6px 14px;cursor:pointer;transition:border-color 0.15s ease-out,background 0.15s ease-out;} .ds-tbtn:hover{border-color:var(--kaavi);} .ds-tbtn:focus-visible{outline:2px solid var(--indigo);outline-offset:2px;} .ds-tbtn--primary{background:var(--kaavi);color:var(--kaavi-ink);border-color:var(--kaavi);font-weight:700;} .ds-tbtn--warn{border-color:var(--urgent);color:var(--urgent);} .ds-tbtn--warn:hover{background:var(--urgent-bg);}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input-text",
+      "description": "Typed input in the demo aids.",
+      "html": "<label class=\"ds-field\"><span>Type what she says</span><input placeholder=\"neeche safed paani\"></label>",
+      "css": ":host{--kaavi:#7e2f22;--kaavi-deep:#5e2219;--kaavi-ink:#f6ede6;--lime:#f2f4f1;--lime-2:#e7ebe5;--paper:#fbfcfa;--soot:#24201f;--soot-2:#4f4946;--pulli:#c3c9c0;--rule:#d6dbd2;--turmeric:#e3a21a;--turmeric-ink:#7a5200;--indigo:#2b3a67;--urgent:#a3161e;--urgent-bg:#fbe6e4;--font:'Mukta','Noto Sans Devanagari','Segoe UI',system-ui,sans-serif;font-family:var(--font);color:var(--soot);} .ds-field{display:grid;gap:6px;font-size:0.9rem;color:var(--soot-2);} .ds-field input{font:1rem var(--font);padding:9px 12px;border:1px solid #b9bfb5;border-radius:6px;background:#fff;color:var(--soot);} .ds-field input::placeholder{color:#6e6763;} .ds-field input:focus-visible{outline:2px solid var(--indigo);outline-offset:2px;}"
+    },
+    {
+      "name": "View Switch",
+      "kind": "nav",
+      "refersTo": "nav-switch-active",
+      "description": "Soot bar with a kaavi current tab.",
+      "html": "<nav class=\"ds-switch\"><a href=\"#\">Patient</a><a href=\"#\" aria-current=\"page\">Doctor</a><a href=\"#\">Demo panel</a></nav>",
+      "css": ":host{--kaavi:#7e2f22;--kaavi-deep:#5e2219;--kaavi-ink:#f6ede6;--lime:#f2f4f1;--lime-2:#e7ebe5;--paper:#fbfcfa;--soot:#24201f;--soot-2:#4f4946;--pulli:#c3c9c0;--rule:#d6dbd2;--turmeric:#e3a21a;--turmeric-ink:#7a5200;--indigo:#2b3a67;--urgent:#a3161e;--urgent-bg:#fbe6e4;--font:'Mukta','Noto Sans Devanagari','Segoe UI',system-ui,sans-serif;font-family:var(--font);color:var(--soot);} .ds-switch{display:flex;gap:4px;padding:8px;background:var(--soot);} .ds-switch a{color:#d9d3cf;font-weight:500;letter-spacing:0.01em;border-radius:6px;padding:6px 16px;text-decoration:none;} .ds-switch a:hover{color:#fff;} .ds-switch a[aria-current=page]{background:var(--kaavi);color:var(--kaavi-ink);} .ds-switch a:focus-visible{outline:2px solid var(--turmeric);outline-offset:2px;}"
+    },
+    {
+      "name": "Brief Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Paper panel on the pulli grid with an uppercase label and confidence-dot terms.",
+      "html": "<div class=\"ds-grid\"><section class=\"ds-panel\"><h3>In her words</h3><p class=\"ds-term\"><i class=\"ds-dot ds-dot--covered ds-dot--lg\"></i><span><b>neeche safed paani</b> <span class=\"ds-m\">&rarr; vaginal discharge</span></span></p><p class=\"ds-term\"><i class=\"ds-dot ds-dot--confirm ds-dot--lg\"></i><span><b>kamar dard</b> <span class=\"ds-m\">&rarr; low back pain</span> <b class=\"ds-flag\">Confirm with patient</b></span></p></section></div>",
+      "css": ":host{--kaavi:#7e2f22;--kaavi-deep:#5e2219;--kaavi-ink:#f6ede6;--lime:#f2f4f1;--lime-2:#e7ebe5;--paper:#fbfcfa;--soot:#24201f;--soot-2:#4f4946;--pulli:#c3c9c0;--rule:#d6dbd2;--turmeric:#e3a21a;--turmeric-ink:#7a5200;--indigo:#2b3a67;--urgent:#a3161e;--urgent-bg:#fbe6e4;--font:'Mukta','Noto Sans Devanagari','Segoe UI',system-ui,sans-serif;font-family:var(--font);color:var(--soot);} .ds-dot{display:inline-block;flex:none;border-radius:50%;box-sizing:border-box;vertical-align:middle;width:11px;height:11px;} .ds-dot--lg{width:13px;height:13px;} .ds-dot--md{width:9px;height:9px;margin:2px;} .ds-dot--covered{background:var(--soot);} .ds-dot--dns{border:2px solid var(--soot);} .ds-dot--na{width:5px;height:5px;margin:3px;background:#8d948a;} .ds-dot--confirm{border:3px solid var(--turmeric);} .ds-grid{background-color:var(--lime);background-image:radial-gradient(var(--pulli) 1.1px,transparent 1.3px);background-size:24px 24px;background-position:12px 12px;padding:24px;} .ds-panel{background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:18px 20px;display:grid;gap:12px;box-shadow:0 1px 2px rgb(36 32 31 / 0.05);} .ds-panel h3{margin:0;font-size:0.8rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--soot-2);} .ds-term{margin:0;display:grid;grid-template-columns:16px 1fr;gap:10px;align-items:baseline;} .ds-term .ds-dot{justify-self:center;} .ds-m{color:var(--soot-2);} .ds-flag{color:var(--turmeric-ink);font-size:0.85rem;margin-left:6px;}"
+    },
+    {
+      "name": "Urgent Banner",
+      "kind": "custom",
+      "refersTo": "urgent",
+      "description": "The one alarm surface on the brief.",
+      "html": "<div class=\"ds-urgent\"><svg viewBox=\"0 0 20 20\" width=\"20\" height=\"20\" aria-hidden=\"true\"><path d=\"M10 2 19 18H1Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/><path d=\"M10 8v4.5M10 15v.5\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></svg>Heavy bleeding reported. See her first.</div>",
+      "css": ":host{--kaavi:#7e2f22;--kaavi-deep:#5e2219;--kaavi-ink:#f6ede6;--lime:#f2f4f1;--lime-2:#e7ebe5;--paper:#fbfcfa;--soot:#24201f;--soot-2:#4f4946;--pulli:#c3c9c0;--rule:#d6dbd2;--turmeric:#e3a21a;--turmeric-ink:#7a5200;--indigo:#2b3a67;--urgent:#a3161e;--urgent-bg:#fbe6e4;--font:'Mukta','Noto Sans Devanagari','Segoe UI',system-ui,sans-serif;font-family:var(--font);color:var(--soot);} .ds-urgent{display:flex;gap:10px;align-items:center;background:var(--urgent-bg);color:var(--urgent);border:1.5px solid var(--urgent);border-radius:6px;padding:10px 14px;font-weight:600;}"
+    },
+    {
+      "name": "Appointment Rail",
+      "kind": "custom",
+      "refersTo": "rail",
+      "description": "Kaavi rail: the day as one thread of nodes.",
+      "html": "<aside class=\"ds-rail\"><h1>Dr. Rao</h1><p class=\"ds-clock\">10:12</p><ol class=\"ds-day\"><li><i class=\"ds-node ds-node--done\"></i><span><b>09:40</b> Asha<br><small>Completed</small></span></li><li class=\"ds-cur\"><i class=\"ds-node ds-node--open\"></i><span><b>10:15</b> Sunita<br><small><u>Brief open</u></small></span></li><li><i class=\"ds-node\"></i><span><b>10:40</b> Meena<br><small>Unlocks 10:25</small></span></li></ol></aside>",
+      "css": ":host{--kaavi:#7e2f22;--kaavi-deep:#5e2219;--kaavi-ink:#f6ede6;--lime:#f2f4f1;--lime-2:#e7ebe5;--paper:#fbfcfa;--soot:#24201f;--soot-2:#4f4946;--pulli:#c3c9c0;--rule:#d6dbd2;--turmeric:#e3a21a;--turmeric-ink:#7a5200;--indigo:#2b3a67;--urgent:#a3161e;--urgent-bg:#fbe6e4;--font:'Mukta','Noto Sans Devanagari','Segoe UI',system-ui,sans-serif;font-family:var(--font);color:var(--soot);} .ds-rail{background:var(--kaavi);color:var(--kaavi-ink);padding:28px 22px 22px;width:300px;box-sizing:border-box;display:grid;gap:18px;} .ds-rail h1{margin:0;font-size:1.5rem;font-weight:700;letter-spacing:-0.01em;} .ds-clock{margin:0;font-size:1.75rem;font-weight:600;color:#fff;font-variant-numeric:tabular-nums;line-height:1;} .ds-day{list-style:none;margin:0;padding:0;display:grid;gap:4px;position:relative;} .ds-day::before{content:'';position:absolute;left:6px;top:14px;bottom:14px;width:2px;background:rgb(246 237 230 / 0.3);} .ds-day li{display:grid;grid-template-columns:14px 1fr;gap:14px;align-items:start;padding:8px 6px 8px 0;border-radius:6px;} .ds-day b{font-variant-numeric:tabular-nums;} .ds-day small{color:#e6cfc4;font-size:0.85rem;} .ds-cur{background:var(--kaavi-deep);} .ds-node{position:relative;z-index:1;margin-top:4px;width:14px;height:14px;border-radius:50%;box-sizing:border-box;background:var(--kaavi);border:2px solid var(--kaavi-ink);} .ds-node--done{background:rgb(246 237 230 / 0.45);border:0;} .ds-node--open{background:var(--kaavi-ink);}"
+    },
+    {
+      "name": "Mic Button",
+      "kind": "button",
+      "refersTo": "mic-button",
+      "description": "The patient's only control: kaavi when the app speaks, indigo when she does.",
+      "html": "<div class=\"ds-mics\"><button class=\"ds-mic\" aria-label=\"Start\"><svg viewBox=\"0 0 24 24\" width=\"52\" height=\"52\" aria-hidden=\"true\"><rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\" fill=\"currentColor\"/><path d=\"M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6\" stroke=\"currentColor\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/></svg></button><button class=\"ds-mic ds-mic--listening\" aria-label=\"Listening\"><svg viewBox=\"0 0 24 24\" width=\"48\" height=\"48\" aria-hidden=\"true\"><rect x=\"7\" y=\"5\" width=\"3.5\" height=\"14\" rx=\"1.2\" fill=\"currentColor\"/><rect x=\"13.5\" y=\"5\" width=\"3.5\" height=\"14\" rx=\"1.2\" fill=\"currentColor\"/></svg></button></div>",
+      "css": ":host{--kaavi:#7e2f22;--kaavi-deep:#5e2219;--kaavi-ink:#f6ede6;--lime:#f2f4f1;--lime-2:#e7ebe5;--paper:#fbfcfa;--soot:#24201f;--soot-2:#4f4946;--pulli:#c3c9c0;--rule:#d6dbd2;--turmeric:#e3a21a;--turmeric-ink:#7a5200;--indigo:#2b3a67;--urgent:#a3161e;--urgent-bg:#fbe6e4;--font:'Mukta','Noto Sans Devanagari','Segoe UI',system-ui,sans-serif;font-family:var(--font);color:var(--soot);} .ds-mics{display:flex;gap:40px;padding:30px;background:var(--lime);} .ds-mic{width:128px;height:128px;border-radius:50%;border:0;color:var(--kaavi-ink);background:var(--kaavi);display:grid;place-items:center;cursor:pointer;box-shadow:0 10px 22px rgb(94 34 25 / 0.32);transition:background 0.25s ease-out,transform 0.15s ease-out,box-shadow 0.25s ease-out;} .ds-mic:active{transform:scale(0.96);} .ds-mic:focus-visible{outline:4px solid var(--turmeric);outline-offset:5px;} .ds-mic--listening{background:var(--indigo);animation:ds-ring 1.8s ease-out infinite;} @keyframes ds-ring{0%{box-shadow:0 0 0 0 rgb(43 58 103 / 0.4);}100%{box-shadow:0 0 0 24px rgb(43 58 103 / 0);}} @media (prefers-reduced-motion: reduce){.ds-mic--listening{animation:none;}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Kolam at the Threshold",
+    "overview": "A kolam is drawn on the doorstep in the morning and swept away by evening. This system treats the doctor's brief the same way: drawn for one visit, on a lime-washed ground marked with a faint pulli dot grid, and gone after the consultation. Every status the doctor reads is a dot on that grid, and the patient's only screen is one unbroken kolam line that the app's voice draws and her voice makes ripple.\n\nThe material is domestic and Indian, not clinical: a red-oxide kaavi rail (the colour of a painted threshold), cool lime-wash for the work ground, soot ink for text, turmeric reserved for the one thing the doctor must confirm, indigo for links, focus and her voice. Surfaces are flat paper on the wash, separated by hairline rules; depth is one soft lift. Density is set for an OPD monitor read at arm's length in one scan: a 40px chief complaint, 16px body, generous line height.\n\nThe system refuses the white-card-plus-teal-pill EHR dashboard. Status is never a coloured pill or badge; it is a dot whose fill, ring and diameter carry the meaning.",
+    "keyCharacteristics": [
+      "Red-oxide shell, lime-wash ground with a 24px pulli dot grid, soot ink.",
+      "A four-state dot vocabulary for all status; dot diameter encodes confidence.",
+      "One family (Mukta, self-hosted, Latin and Devanagari) across every role.",
+      "Square-ish 6px corners, 1px hairline rules, one soft lift.",
+      "The patient surface has no words: a kolam line and one round button."
+    ],
+    "rules": [
+      {
+        "name": "The Turmeric Means Confirm Rule",
+        "body": "On a light ground, turmeric appears only on the Confirm mark and the word \"Confirm\". On dark grounds it is also the focus ring. It never decorates, never fills a button, never marks a heading.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Voices Rule",
+        "body": "Kaavi is the app's voice, indigo is hers. The mic and the kolam line switch between them; do not use either colour for the other speaker.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Family Rule",
+        "body": "Mukta in every role, self-hosted at 400/500/600/700 Latin and 400/600 Devanagari. No display face, no mono face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Time Rule",
+        "body": "Every clock, slot time and table of times uses tabular numerals.",
+        "section": "typography"
+      },
+      {
+        "name": "The Paper On Wash Rule",
+        "body": "A new container is paper on lime with a hairline and the soft lift. Anything heavier must be a dialog or a physical device.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Dot Not Pill Rule",
+        "body": "Status is a dot plus a word, never a coloured pill, badge or tinted row. Every dot that carries meaning has an accessible label or visible text beside it.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do show every status as a dot from the four-state vocabulary, with its word or accessible label beside it.",
+      "Do encode term confidence as dot diameter (13px high, 9px medium; low becomes the Confirm ring).",
+      "Do back any text sitting on the pulli grid with lime so dots never cross letters.",
+      "Do keep turmeric to the Confirm mark and word on light grounds, and use it as the focus ring on kaavi and soot.",
+      "Do use kaavi for the app's voice and indigo for hers, on the mic and the kolam line alike.",
+      "Do repeat the root tokens in each view's own CSS file: the repo allows one stylesheet per view folder and no shared stylesheet, and `web/index.html` is frozen, so the page frame (body, view switch, `:root` custom properties) is restyled from `doctor.css` and the patient and demo files carry the same hex values literally.",
+      "Do use tabular numerals for every time.",
+      "Do honour reduced motion: no transitions in the doctor view, no breathe or ring on the mic, a static kolam on the phone."
+    ],
+    "donts": [
+      "Don't use coloured pills, badges or tinted status rows; that is the EHR dashboard this world refuses.",
+      "Don't use turmeric as a fill, highlight or decoration.",
+      "Don't add text, labels or captions to the patient phone screen.",
+      "Don't introduce a second typeface or system display font.",
+      "Don't give a container more than the soft lift unless it is a dialog or the phone mock.",
+      "Don't show that anything was removed from the brief."
+    ]
+  }
+}

@@ -4,34 +4,38 @@
 <meta charset="UTF-8" />
 <title>Private-Health Voice Intake — Pitch deck</title>
 <style>
+  @font-face { font-family: "Mukta"; font-weight: 400; src: url("../web/src/doctor/fonts/mukta-400-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Mukta"; font-weight: 500; src: url("../web/src/doctor/fonts/mukta-500-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Mukta"; font-weight: 600; src: url("../web/src/doctor/fonts/mukta-600-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Mukta"; font-weight: 700; src: url("../web/src/doctor/fonts/mukta-700-latin.woff2") format("woff2"); }
   @page { size: 1280px 720px; margin: 0; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Noto Sans", "Segoe UI", system-ui, sans-serif; color: #1d1b22; background: #ddd; }
-  .slide { width: 1280px; height: 720px; padding: 64px 80px; background: #fbf9ff; page-break-after: always; break-after: page; position: relative; overflow: hidden; display: flex; flex-direction: column; margin: 0 auto 20px; }
+  body { margin: 0; font-family: "Mukta", "Segoe UI", system-ui, sans-serif; color: #24201f; background: #ddd; }
+  .slide { width: 1280px; height: 720px; padding: 64px 80px; background: #f2f4f1; page-break-after: always; break-after: page; position: relative; overflow: hidden; display: flex; flex-direction: column; margin: 0 auto 20px; }
   .slide:last-child { page-break-after: auto; break-after: auto; }
   @media print { body { background: none; } .slide { margin: 0; } }
-  .kicker { font-size: 18px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #7c5cc4; margin: 0 0 10px; }
-  h1 { font-size: 56px; line-height: 1.08; margin: 0 0 24px; color: #2c1a55; }
-  h2 { font-size: 40px; line-height: 1.15; margin: 0 0 28px; color: #2c1a55; }
+  .kicker { font-size: 18px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #7e2f22; margin: 0 0 10px; }
+  h1 { font-size: 56px; line-height: 1.08; margin: 0 0 24px; color: #24201f; }
+  h2 { font-size: 40px; line-height: 1.15; margin: 0 0 28px; color: #24201f; }
   p, li { font-size: 22px; line-height: 1.45; }
   ul { margin: 0; padding-left: 26px; }
   li { margin-bottom: 10px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; flex: 1; }
-  .card { background: #fff; border: 1px solid #e3e0ea; border-radius: 18px; padding: 24px 28px; }
-  .card h3 { margin: 0 0 12px; font-size: 24px; color: #4b2e83; }
+  .card { background: #fff; border: 1px solid #d6dbd2; border-radius: 18px; padding: 24px 28px; }
+  .card h3 { margin: 0 0 12px; font-size: 24px; color: #7e2f22; }
   .card p, .card li { font-size: 19px; }
-  .big { font-size: 64px; font-weight: 800; color: #4b2e83; line-height: 1; }
+  .big { font-size: 64px; font-weight: 800; color: #7e2f22; line-height: 1; }
   .stat { margin-bottom: 22px; }
   .stat p { margin: 6px 0 0; font-size: 19px; }
-  .foot { position: absolute; bottom: 28px; left: 80px; right: 80px; font-size: 14px; color: #625d6e; display: flex; justify-content: space-between; }
-  .title { background: #2c1a55; border-left: 24px solid #c9b8f5; color: #fff; justify-content: center; }
+  .foot { position: absolute; bottom: 28px; left: 80px; right: 80px; font-size: 14px; color: #4f4946; display: flex; justify-content: space-between; }
+  .title { background: #7e2f22; border-left: 0; color: #fff; justify-content: center; }
   .title h1 { color: #fff; font-size: 68px; }
-  .title p { color: #e6defa; font-size: 26px; max-width: 900px; }
-  .title .kicker { color: #c9b8f5; }
+  .title p { color: #f6ede6; font-size: 26px; max-width: 900px; }
+  .title .kicker { color: #e3a21a; }
   table { border-collapse: collapse; width: 100%; font-size: 19px; }
-  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e3e0ea; vertical-align: top; }
-  th { color: #625d6e; font-size: 16px; text-transform: uppercase; letter-spacing: 0.05em; }
-  .quote { font-size: 26px; font-style: italic; color: #4b2e83; border-left: 5px solid #7c5cc4; padding-left: 20px; margin: 0 0 24px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #d6dbd2; vertical-align: top; }
+  th { color: #4f4946; font-size: 16px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .quote { font-size: 26px; font-style: italic; color: #7e2f22; border-left: 5px solid #7e2f22; padding-left: 20px; margin: 0 0 24px; }
 </style>
 </head>
 <body>
