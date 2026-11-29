@@ -28,7 +28,7 @@ Five principles drive every design choice:
 
 **Speech out (speaking).**
 
-- Female voice, pace about 0.85x.
+- Female voice, pace 1x.
 - **Starting language (before she has spoken):** taken from her approximate location, worked out from the network connection at state level. No permission pop-up and no extra tap. The state's main language is used (e.g. Tamil Nadu → Tamil, West Bengal → Bengali, Maharashtra → Marathi, Bihar or Uttar Pradesh → Hindi). If the location is unknown or outside India, the app starts in Hindi. The location is used only for this and is not stored.
 - **Reply language (once she has spoken):** the language she has spoken most so far, by seconds of speech, recalculated after each answer. It usually settles within one or two answers, so a migrant worker in Pune who speaks Odia is answered in Odia, not Marathi.
 - **Languages the voice can speak:** depends on the plan.

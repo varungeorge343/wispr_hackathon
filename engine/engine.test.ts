@@ -166,6 +166,20 @@ describe('summary and edits', () => {
     expect(status(brief, 'B9')).toBe('not_asked');
   });
 
+  it('does not read back "white water" once she has said it is another colour', () => {
+    const brief = buildBrief(intakeOf(SUNITA, 'ab paani peela sa ho gaya hai, badboo nahi hai'), 'a');
+    expect(brief.summary_patient).toContain('नीचे से पानी आने');
+    expect(brief.summary_patient).not.toContain('सफ़ेद पानी');
+    expect(brief.summary_patient).toContain('पानी पीला-सा है');
+    expect(brief.summary_en).toContain('vaginal discharge');
+    expect(brief.summary_en).toContain('Discharge is yellowish.');
+  });
+
+  it('keeps her "safed paani" when the colour is white or not known', () => {
+    expect(buildBrief(intakeOf(SUNITA), 'a').summary_patient).toContain('सफ़ेद पानी');
+    expect(buildBrief(intakeOf(SUNITA, 'paani safed hai'), 'a').summary_patient).toContain('सफ़ेद पानी');
+  });
+
   it('"pati wali baat mat bhejo" removes it everywhere', () => {
     const { data, changed } = applyEdit(scenarioA(), 'pati wali baat mat bhejo');
     expect(changed).toBe(true);

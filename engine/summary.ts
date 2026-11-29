@@ -246,17 +246,20 @@ function orderedSlots(data: IntakeData, d: Derived): [string, Slot][] {
 
 export function patientSummary(data: IntakeData, d: Derived = derive(data)): string {
   const lang = data.lang;
+  // "Safed paani" names the complaint whatever the colour, but reading it back beside "it is yellow" sounds wrong.
+  const otherColour = d.slots.D1?.status === 'covered' && !d.slots.D1.answer_en.startsWith('White');
+  const sayIn = (t: GlossaryEntry) => (otherColour && t.say_other_colour?.[lang]) || sayOf(t, lang);
   const tpl = SUMMARY[lang];
   const and = (script as { and: Record<string, string> }).and[lang];
   const chief = d.terms.filter((t) => t.chief);
   const parts: string[] = [];
   const dur = d.duration ? durationSay(d.duration, lang) : '';
   if (chief.length) {
-    parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(chief.map((t) => sayOf(t, lang)), and)));
+    parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(chief.map(sayIn), and)));
   } else if (d.slots.C1?.sayLang === 'any' && d.slots.C1.say) {
     parts.push(tpl.quoted.replace('{text}', quoteOf(d.slots.C1.say, d, lang)));
   } else if (d.terms.length) {
-    parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(d.terms.map((t) => sayOf(t, lang)), and)));
+    parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(d.terms.map(sayIn), and)));
   } else if (dur) {
     parts.push(tpl.lead_no_symptoms.replace('{duration}', dur));
   }

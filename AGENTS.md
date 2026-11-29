@@ -24,7 +24,7 @@ Use Chrome or Edge for voice. Everything works without a mic through the **typed
 
 1. **Patient** tab → tap the button → type `haan`.
 2. Type `teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai`, then `bas`. The follow-up asks only about colour and smell, never duration or severity.
-3. Type `paani peela sa hai, badboo nahi hai` → `bas` → `badh raha hai, ghar ka nuskha kiya` → `bas`.
+3. Type `ab paani peela sa ho gaya hai, badboo nahi hai` → `bas` → `badh raha hai, ghar ka nuskha kiya` → `bas`.
 4. At the read-back type `nahi`, then `do mahine, teen hafte nahi` (corrects the duration), then `haan`.
 5. **Doctor** tab: badge "Intake ready, unlocks 4:20". **Demo panel**: clock 4:21. **Doctor**: open Sunita's brief, then End consultation. `GET /api/doctor/brief/apt-sunita` now returns 404.
 

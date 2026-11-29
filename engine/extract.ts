@@ -28,6 +28,8 @@ export interface GlossaryEntry {
   module?: string;
   variants: string[];
   say: Partial<Record<Lang, string>>;
+  /** Wording for the read-back once she has said the colour is not white. */
+  say_other_colour?: Partial<Record<Lang, string>>;
   clinical_term: string;
   confidence: Confidence;
   fills?: string[];

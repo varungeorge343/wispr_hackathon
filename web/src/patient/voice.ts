@@ -152,7 +152,7 @@ export class VoiceIO {
         const u = new SpeechSynthesisUtterance(parts[i++]);
         u.lang = voice?.lang ?? code;
         if (voice) u.voice = voice;
-        u.rate = 0.85;
+        u.rate = 1;
         u.pitch = 1.05;
         let done = false;
         const finish = () => {

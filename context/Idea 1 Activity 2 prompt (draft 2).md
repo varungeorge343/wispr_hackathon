@@ -1,5 +1,5 @@
 
-Build a mobile-first web app: voice-only pre-visit intake for women with private health issues, plus a doctor view. Call Sarvam AI via server proxy: Saaras v3 streaming STT (language_code "unknown"), Bulbul v3 TTS (female, pace 0.85), and a Sarvam chat model returning JSON only.
+Build a mobile-first web app: voice-only pre-visit intake for women with private health issues, plus a doctor view. Call Sarvam AI via server proxy: Saaras v3 streaming STT (language_code "unknown"), Bulbul v3 TTS (female, pace 1.0), and a Sarvam chat model returning JSON only.
 
 Your users and their languages: Indian women, often low-literacy on shared family phones, describing embarrassing symptoms before a booked hospital appointment. They speak Hindi, Hinglish, Tamil, Bengali, and other Indian languages with regional accents, long pauses, and everyday words ("neeche safed paani"), not clinical terms.
 

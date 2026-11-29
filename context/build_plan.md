@@ -142,7 +142,7 @@ Build in this order.
 |---|---|---|
 | A1 | `questionBank.json` (~20 items), `glossary.json` (~35 entries), `redFlags.json`, `script.json`, `extract.ts`. A temporary button that posts `mockBrief.json` | Test passes on the Sunita sentence: problem, duration, severity covered; discharge module picked |
 | A2 | `invitation.ts`, `summary.ts`, `machine.ts`, typed-input box wired to approve | Typed intake reaches the doctor view. Invitation never mentions duration or severity. "pati wali baat mat bhejo" removes it; "do mahine, teen hafte nahi" corrects it |
-| A3 | `voice.ts` (recognition, speech at 0.85 rate, mic muted while speaking, waveform), `PatientView`, silence timers, voice commands, second-voice detection and button, withdraw / add later | Full spoken intake in Chrome |
+| A3 | `voice.ts` (recognition, speech at 1x rate, mic muted while speaking, waveform), `PatientView`, silence timers, voice commands, second-voice detection and button, withdraw / add later | Full spoken intake in Chrome |
 | A4 | Scenarios A, D, F, G (v4 section 7); second languages; fixes | All four run without touching code |
 | A5 | Script and record the video | Uploaded to YouTube |
 

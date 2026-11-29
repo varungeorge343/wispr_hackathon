@@ -1,7 +1,7 @@
 [
   { "id": "discharge", "lang": "hi", "phrase": "neeche safed paani", "chief": true, "module": "discharge",
     "variants": ["neeche safed paani", "niche safed pani", "neeche se safed paani", "safed paani", "safed pani", "white paani", "white discharge", "नीचे सफ़ेद पानी", "नीचे से सफ़ेद पानी", "सफ़ेद पानी", "सफेद पानी"],
-    "say": { "hi": "नीचे सफ़ेद पानी" }, "clinical_term": "vaginal discharge", "confidence": "Medium" },
+    "say": { "hi": "नीचे सफ़ेद पानी" }, "say_other_colour": { "hi": "नीचे से पानी आने" }, "clinical_term": "vaginal discharge", "confidence": "Medium" },
   { "id": "discharge2", "lang": "hi", "phrase": "neeche paani aana", "chief": true, "module": "discharge",
     "variants": ["neeche paani", "niche se pani", "neeche se paani", "नीचे पानी", "नीचे से पानी"],
     "say": { "hi": "नीचे से पानी आना" }, "clinical_term": "possibly vaginal discharge", "confidence": "Low" },

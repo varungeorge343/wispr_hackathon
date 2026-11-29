@@ -95,7 +95,7 @@ const FLOW: [string, string][] = [
   ['Are you alone?', 'haan'],
   ['What is troubling you?', 'teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai'],
   ['Done telling it', 'bas'],
-  ['Colour and smell of the discharge?', 'paani peela sa hai, badboo nahi hai'],
+  ['Colour and smell of the discharge?', 'ab paani peela sa ho gaya hai, badboo nahi hai'],
   ['Done answering', 'bas'],
   ['Anything more?', 'badh raha hai, ghar ka nuskha kiya'],
   ['Done answering', 'bas'],
