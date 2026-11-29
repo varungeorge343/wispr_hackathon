@@ -32,8 +32,8 @@
   .title h1 { color: #fff; font-size: 68px; }
   .title p { color: #f6ede6; font-size: 26px; max-width: 900px; }
   .title .kicker { color: #e3a21a; }
-  table { border-collapse: collapse; width: 100%; font-size: 19px; }
-  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #d6dbd2; vertical-align: top; }
+  table { border-collapse: collapse; width: 100%; font-size: 17px; line-height: 1.35; }
+  th, td { text-align: left; padding: 7px 12px; border-bottom: 1px solid #d6dbd2; vertical-align: top; }
   th { color: #4f4946; font-size: 16px; text-transform: uppercase; letter-spacing: 0.05em; }
   .quote { font-size: 26px; font-style: italic; color: #7e2f22; border-left: 5px solid #7e2f22; padding-left: 20px; margin: 0 0 24px; }
 </style>
@@ -75,17 +75,19 @@
       <h3>Patient (inside the hospital app)</h3>
       <ul>
         <li>One screen: a waveform and one button. No words.</li>
-        <li>Greets her, checks she is alone, then lets her talk at her own pace.</li>
-        <li><strong>One invitation, not an interview:</strong> names only the topics still missing. Never asks twice.</li>
-        <li>Reads the summary back in her words. She edits by voice ("pati wali baat mat bhejo") and consents before anything is sent.</li>
+        <li>Checks she is alone, then listens through her pauses.</li>
+        <li><strong>One short follow-up, not an interview:</strong> only what she has not said. She can skip it or talk over it.</li>
+        <li><strong>Pauses for privacy</strong> on a greeting or a clearly different voice in the room.</li>
+        <li>Reads the summary back. She corrects it by voice and consents before anything is sent.</li>
         <li>Urgent symptoms get a same-day-care line. It never diagnoses.</li>
       </ul>
     </div>
     <div class="card">
       <h3>Doctor</h3>
       <ul>
-        <li>English summary: "neeche safed paani → vaginal discharge (Medium)". Low-confidence terms say "Confirm with patient".</li>
-        <li>History checklist: Covered / Patient did not share / Not asked, plus a "Still to ask" box.</li>
+        <li><strong>One English history table:</strong> the problem in a sentence, then since when, how bad, and the rest.</li>
+        <li>"neeche safed paani" is shown as <em>vaginal discharge</em>. Uncertain matches are marked <strong>Confirm</strong>.</li>
+        <li>Each row: Covered / Patient did not share / Not asked. What was not understood says "ask her"; nothing is guessed.</li>
         <li>Unlocks 10 minutes before the slot (or when the previous patient finishes). End consultation deletes it.</li>
       </ul>
     </div>
@@ -120,10 +122,10 @@
     <tr><th>Layer</th><th>Prototype (today)</th><th>Production</th><th>If it gets costly or stops</th></tr>
     <tr><td>Listening</td><td>Browser Web Speech API (Chrome, Edge)</td><td>Plan A: private Sarvam Saaras. Plan B: self-hosted AI4Bharat IndicConformer (MIT)</td><td>Switch to plan B; open weights, runs on our own GPUs. Typed input always works.</td></tr>
     <tr><td>Speaking</td><td>Browser speech synthesis, female voice, 0.85x</td><td>Sarvam Bulbul, or AI4Bharat Indic Parler-TTS (Apache 2.0)</td><td>Open model; nearest-language fallback (Maithili → Hindi).</td></tr>
-    <tr><td>Understanding</td><td>Deterministic engine: question bank, colloquial glossary, red-flag list. No model.</td><td>Private language model (e.g. Sarvam-M) for summaries, dictionary first</td><td>The rule engine keeps working; only unknown phrases lose translation.</td></tr>
+    <tr><td>Understanding</td><td>Rules only: question bank, phrase list, red-flag list. No model.</td><td>Private language model (e.g. Sarvam-M) for summaries, dictionary first</td><td>The rule engine keeps working; unknown phrases show as "ask her".</td></tr>
     <tr><td>Hosting</td><td>One Docker container, in-memory, no keys</td><td>Closed cloud in India, encrypted at rest, no logging of content</td><td>Small footprint; briefs live for hours, not years.</td></tr>
   </table>
-  <p style="margin-top:20px">Honest limit: browser speech sends audio to Google, so it is for the demo only. Production never sends health speech to a shared public AI service.</p>
+  <p style="margin:14px 0 0;font-size:18px"><strong>Honest limits today:</strong> browser speech sends audio to Google (demo only; production never sends health speech to a shared public AI service). Only listed phrases are understood. Another voice is detected by pitch and loudness, so similar voices are missed.</p>
   <div class="foot"><span>Dependencies</span><span>4</span></div>
 </section>
 
@@ -160,6 +162,7 @@
     <li><strong>Fewer steps for her:</strong> no code to show or read out at a busy desk, and nothing visible on a shared phone.</li>
     <li><strong>The doctor reads it before calling her in,</strong> not while she waits in front of them.</li>
     <li><strong>Privacy is enforced by the server, not by a code:</strong> only an approved summary is stored, for one doctor, readable shortly before the appointment, deleted after the visit, cancel, no-show, withdrawal or two hours past the slot.</li>
+    <li><strong>Sensitive topics:</strong> instead of asking permission before them, the follow-up says she may skip anything, and intimate topics are never asked.</li>
     <li>The read-aloud summary and her consent stay exactly as proposed.</li>
   </ul>
   <div class="foot"><span>Round 1 → Round 2</span><span>6</span></div>
