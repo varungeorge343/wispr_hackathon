@@ -4,7 +4,7 @@ Instructions for any coding agent (Claude Code, Codex, Cursor and others) workin
 
 ## What this is
 
-A voice-only pre-visit intake for women with private health symptoms. She speaks in Hindi, Hinglish, Tamil, Bengali or Marathi. The app invites her once to add what is still missing, reads back a summary in her own words, and sends it only if she agrees. Her doctor gets an English brief shortly before the appointment, and the brief is deleted when the consultation ends. It never diagnoses.
+A voice-only pre-visit intake for women with private health symptoms. She speaks in Hindi, Hinglish, Tamil, Bengali or Marathi. The app listens through her pauses, asks one short follow-up about what is still missing, reads back a summary in her language, and sends it only if she agrees. Her doctor gets an English history table shortly before the appointment, and the brief is deleted when the consultation ends. It never diagnoses.
 
 Hackathon prototype: browser speech (Web Speech API), a deterministic engine (no LLM), an in-memory server, one container.
 
@@ -23,12 +23,14 @@ Use Chrome or Edge for voice. Everything works without a mic through the **typed
 ## Try it end to end (typed)
 
 1. **Patient** tab → tap the button → type `haan`.
-2. Type `teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai`. The invitation must not mention duration or severity.
-3. Type `badh raha hai, ghar ka nuskha kiya tha, aur paani peela sa hai` → `bas` → `bas`.
+2. Type `teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai`, then `bas`. The follow-up asks only about colour and smell, never duration or severity.
+3. Type `paani peela sa hai, badboo nahi hai` → `bas` → `badh raha hai, ghar ka nuskha kiya` → `bas`.
 4. At the read-back type `nahi`, then `do mahine, teen hafte nahi` (corrects the duration), then `haan`.
 5. **Doctor** tab: badge "Intake ready, unlocks 4:20". **Demo panel**: clock 4:21. **Doctor**: open Sunita's brief, then End consultation. `GET /api/doctor/brief/apt-sunita` now returns 404.
 
-Shortcut: "Send sample brief" in the demo aids posts `shared/mockBrief.json`. Voice commands: `ruko`, `dobara`, `band karo`.
+The same flow is listed on screen in the demo aids (`FLOW` in `PatientView.tsx`); change both together. Shortcut: "Send sample brief" posts `shared/mockBrief.json`. Voice commands: `ruko`, `dobara`, `band karo`; a greeting such as `namaste` pauses.
+
+After an answer the app waits for quiet (or `bas`) before moving on, so a headless run must wait or type `bas`.
 
 When driving the UI with a headless browser, stub `speechSynthesis.speak` to fire `onend` quickly, or every spoken line takes seconds. Switching `#patient` / `#doctor` / `#demo` is a hash change, not a reload: reload the page after rebuilding or you will test stale CSS and JS.
 
@@ -37,17 +39,18 @@ When driving the UI with a headless browser, stub `speechSynthesis.speak` to fir
 ```
 engine/     conversation engine, runs in the browser (no server calls)
   extract.ts      text → slots, glossary terms, modules, red flags (Devanagari + romanised)
-  invitation.ts   the one invitation naming only missing topic groups
+  invitation.ts   the one short follow-up (associated symptoms only in the prototype)
   summary.ts      builds BriefInput (both summaries, terms, coverage); applies read-back edits
   machine.ts      pure state machine: step(state, event) → { state, effects }
   *.json          question bank, glossary, red flags, every spoken line (script.json)
 server/     Express API + in-memory store (unlock, delete, demo clock rules in store.ts)
 shared/     the contract: types.ts, seed.ts, mockBrief.json
-web/src/    patient/ (phone + voice.ts + demo aids), doctor/ (schedule + brief), demo/ (controls)
+web/src/    patient/ (phone + demo aids; voice.ts, echo.ts for interrupting, speakerCheck.ts for the
+            second-voice check), doctor/ (schedule + brief), demo/ (controls)
 docs/       deck (HTML + PDF), video script, checklist
 ```
 
-Tests: `engine/engine.test.ts`, `engine/mockBrief.test.ts`, `server/store.test.ts`. Add a test for any engine or rule change.
+Tests: `engine/engine.test.ts`, `engine/mockBrief.test.ts`, `server/store.test.ts`, `web/src/patient/echo.test.ts`, `web/src/patient/speakerCheck.test.ts`. Add a test for any engine or rule change.
 
 ## Hard rules
 
@@ -59,8 +62,10 @@ Tests: `engine/engine.test.ts`, `engine/mockBrief.test.ts`, `server/store.test.t
 - **Frozen files:** `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `web/index.html`, `web/src/main.tsx`, `web/src/App.tsx`, `server/index.ts`. The page frame (nav, background) is restyled from `web/src/doctor/doctor.css` because `index.html` is frozen.
 - **One CSS file per view folder,** no shared stylesheet. Shared tokens are repeated per file (see `DESIGN.md`).
 - **Patient screen shows no words:** only the kolam canvas and one button. Demo aids sit beside the phone, outside it.
-- **Doctor brief content is fixed** by v4 section 6 (`context/Idea 1 Private-Health Voice Intake, Architecture v4.md`). Items she removed are shown only as "Not asked".
-- **Build only what is in the plan's scope table** (`context/build_plan.md` §2). Anything else is out of scope unless the owner asks.
+- **Doctor brief** shows only the "Not a diagnosis" line, the urgent banner when flagged, the history table (English only, the full summary under "What the problem is") and End consultation. The owner reduced it from v4 section 6; do not add the removed panels back. Items she removed are shown only as "Not asked".
+- **The doctor reads English only.** Never put her own words into `summary_en` or coverage answers; say "not understood: ask her".
+- **Consent safety:** the greeting, urgent line, consent question and closing lines cannot be interrupted, and a "haan" spoken over the summary must not send.
+- **Build only what is in the plan's scope table** (`context/build_plan.md` §2) or what the owner asked for since. The owner has since replaced its "one invitation" with one follow-up, and added interrupting and the greeting pause.
 - Hindi lines in `engine/script.json` are written in Devanagari so the voice reads them correctly. Glossary, red flags and commands need both Devanagari and romanised spellings.
 
 ## Design
@@ -86,5 +91,6 @@ Status is a dot, never a coloured pill. Check the rendered result at desktop (14
 
 - Chrome speech recognition sends audio to Google, so it is for the demo only. Production plan: private Sarvam or self-hosted AI4Bharat models.
 - Language is set by location (Demo panel), not detected from speech.
-- Without a model, only glossary phrases are understood and translated.
+- Without a model, only listed phrases are understood; the rest reaches the doctor as "not understood: ask her".
+- The second-voice check compares pitch and loudness only. Similar voices and most talking-over are missed, and her own voice can trigger it.
 - The question bank and glossary are not clinically validated.
