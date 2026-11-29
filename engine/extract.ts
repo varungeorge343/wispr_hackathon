@@ -1,2 +1,467 @@
-// Dev A: extract.
-export {};
+// Dev A: turns one utterance into slot updates, glossary terms, modules and red flags.
+// Deterministic: rules and the JSON files only, no model.
+import type { Confidence } from '../shared/types';
+import bankData from './questionBank.json';
+import glossaryData from './glossary.json';
+import flagsData from './redFlags.json';
+
+export type Lang = 'hi' | 'ta' | 'bn' | 'mr';
+export type Group = 'problem' | 'associated' | 'health';
+
+export interface BankItem {
+  id: string;
+  label_en: string;
+  group: Group;
+  module: string;
+  privacy: 'none' | 'A' | 'B';
+  order: number;
+  topic_words: string[];
+  invite: { hi: string; en: string };
+  applies_if?: string[];
+}
+
+export interface GlossaryEntry {
+  id: string;
+  lang: string;
+  phrase: string;
+  chief?: boolean;
+  module?: string;
+  variants: string[];
+  say: Partial<Record<Lang, string>>;
+  clinical_term: string;
+  confidence: Confidence;
+  fills?: string[];
+}
+
+interface RedFlag {
+  id: string;
+  reason_en: string;
+  all_of: string[][];
+}
+
+export const BANK = bankData as BankItem[];
+export const GLOSSARY = glossaryData as GlossaryEntry[];
+const FLAGS = flagsData as RedFlag[];
+export const BANK_BY_ID = new Map(BANK.map((item) => [item.id, item]));
+export const GLOSSARY_BY_ID = new Map(GLOSSARY.map((entry) => [entry.id, entry]));
+
+/** A slot filled by one utterance. `say` is the patient-language sentence ('any' = her own words). */
+export interface Slot {
+  status: 'covered' | 'did_not_share';
+  answer_en: string;
+  sentence_en?: string;
+  say?: string;
+  sayLang?: 'hi' | 'any';
+}
+
+export type DurationUnit = 'day' | 'week' | 'month' | 'year';
+export interface Duration {
+  n: string; // '3', '1.5', 'few', 'many', 'yesterday'
+  unit: DurationUnit;
+}
+export type Severity = 'Severe' | 'Moderate' | 'Mild';
+
+export interface TermHit {
+  id: string;
+  negated: boolean;
+}
+
+export interface Extraction {
+  slots: Record<string, Slot>;
+  terms: TermHit[];
+  modules: string[];
+  flags: string[];
+  duration?: Duration;
+  severity?: Severity;
+}
+
+// ---------- normalising ----------
+
+const DIGITS: Record<string, string> = {};
+for (const zero of [0x0966, 0x09e6, 0x0be6]) {
+  for (let i = 0; i < 10; i++) DIGITS[String.fromCharCode(zero + i)] = String(i);
+}
+
+/**
+ * Lower-cases, drops punctuation and the Devanagari nukta, folds chandrabindu to anusvara,
+ * and folds common romanised spelling variants (paani/pani, khoon/khun, zyada/jyada, chakkar/chakar).
+ * Applied to both the text and every pattern, so they always meet in the same form.
+ */
+export function normalise(input: string): string {
+  let t = input.normalize('NFD').replace(/़/g, '').normalize('NFC').toLowerCase();
+  t = t.replace(/ँ/g, 'ं');
+  t = t.replace(/[०-९০-৯௦-௯]/g, (d) => DIGITS[d] ?? d);
+  t = t.replace(/[.,!?;:।॥|"'“”‘’()[\]{}\-–—…/\\*_]+/g, ' ');
+  t = t
+    .replace(/aa+/g, 'a')
+    .replace(/ee+/g, 'i')
+    .replace(/oo+/g, 'u')
+    .replace(/w/g, 'v')
+    .replace(/z/g, 'j')
+    .replace(/ph/g, 'f')
+    .replace(/([bcdfghjklmnpqrstvxy])\1+/g, '$1');
+  return t.replace(/\s+/g, ' ').trim();
+}
+
+const normCache = new Map<string, string>();
+function n(s: string): string {
+  let v = normCache.get(s);
+  if (v === undefined) {
+    v = normalise(s);
+    normCache.set(s, v);
+  }
+  return v;
+}
+
+/** Positions where `pattern` starts a word in `text` (both normalised). `prefix` allows a suffix after it. */
+function positions(text: string, pattern: string, prefix = false): number[] {
+  const p = n(pattern);
+  if (!p) return [];
+  const padded = ` ${text} `;
+  const out: number[] = [];
+  let from = 0;
+  for (;;) {
+    const i = padded.indexOf(` ${p}`, from);
+    if (i < 0) break;
+    const after = padded[i + 1 + p.length];
+    if (prefix || after === ' ') out.push(i); // i is the index in `text` of the match start
+    from = i + 1;
+  }
+  return out;
+}
+
+/** True when any phrase starts a word in the text. Phrases match with any ending (stems). */
+export function hasAny(text: string, phrases: readonly string[]): boolean {
+  return phrases.some((p) => positions(text, p, true).length > 0);
+}
+
+function hasWord(text: string, phrases: readonly string[]): boolean {
+  return phrases.some((p) => positions(text, p, false).length > 0);
+}
+
+function blank(text: string, start: number, length: number): string {
+  return text.slice(0, start) + ' '.repeat(length) + text.slice(start + length);
+}
+
+const NEGATIONS = ['nahi', 'nahin', 'nai', 'na', 'नहीं', 'नही', 'ना', 'নেই', 'না', 'இல்லை', 'नाही', 'no', 'not'];
+const NEG_SKIP = ['se', 'to', 'toh', 'bhi', 'hai', 'ka', 'ki', 'koi', 'से', 'तो', 'भी', 'है', 'का', 'की'];
+
+/** Is the word after position `end` a negation (skipping small particles)? */
+function negatedAfter(text: string, end: number): boolean {
+  const words = text.slice(end).trim().split(' ').filter(Boolean).slice(0, 3);
+  for (const w of words) {
+    if (NEGATIONS.some((neg) => n(neg) === w)) return true;
+    if (!NEG_SKIP.some((s) => n(s) === w)) return false;
+  }
+  return false;
+}
+
+// ---------- clauses and declines ----------
+
+export interface Clause {
+  orig: string;
+  norm: string;
+}
+
+const CLAUSE_SPLIT = /[,.;!?।\n]+|\s+(?:aur|और|lekin|लेकिन|par phir|phir|फिर|and|but)\s+/i;
+
+export function splitClauses(text: string): Clause[] {
+  return text
+    .split(CLAUSE_SPLIT)
+    .map((c) => c.trim())
+    .filter(Boolean)
+    .map((orig) => ({ orig, norm: normalise(orig) }));
+}
+
+const DECLINES = [
+  'pata nahi', 'pata nahin', 'nahi pata', 'yaad nahi', 'nahi bataungi', 'nahi batana', 'nahi bata sakti',
+  'chhodiye', 'chhod dijiye', 'rehne do', 'rahne do', 'skip', 'मालूम नहीं',
+  'पता नहीं', 'नहीं पता', 'याद नहीं', 'नहीं बताऊंगी', 'नहीं बताना', 'छोड़िए', 'छोड़ दीजिए', 'रहने दो',
+  'தெரியாது', 'জানি না', 'माहीत नाही',
+];
+
+export function isDecline(norm: string): boolean {
+  return hasAny(norm, DECLINES);
+}
+
+// ---------- durations ----------
+
+const NUMBER_WORDS: [string, string][] = [
+  ['dedh', '1.5'], ['dhai', '2.5'], ['ek', '1'], ['do', '2'], ['teen', '3'], ['char', '4'], ['chaar', '4'], ['paanch', '5'],
+  ['panch', '5'], ['chhe', '6'], ['che', '6'], ['saat', '7'], ['aath', '8'], ['nau', '9'], ['das', '10'], ['kuch', 'few'], ['kai', 'many'],
+  ['one', '1'], ['two', '2'], ['three', '3'], ['four', '4'], ['five', '5'], ['a few', 'few'], ['few', 'few'],
+  ['डेढ़', '1.5'], ['ढाई', '2.5'], ['एक', '1'], ['दो', '2'], ['तीन', '3'], ['चार', '4'], ['पांच', '5'], ['पाँच', '5'], ['छह', '6'],
+  ['छः', '6'], ['सात', '7'], ['आठ', '8'], ['नौ', '9'], ['दस', '10'], ['कुछ', 'few'], ['कई', 'many'],
+];
+const UNIT_WORDS: [string, DurationUnit][] = [
+  ['din', 'day'], ['dino', 'day'], ['dinon', 'day'], ['day', 'day'], ['days', 'day'],
+  ['hafta', 'week'], ['hafte', 'week'], ['hafton', 'week'], ['hapta', 'week'], ['hapte', 'week'], ['saptah', 'week'], ['week', 'week'], ['weeks', 'week'],
+  ['mahina', 'month'], ['mahine', 'month'], ['mahino', 'month'], ['mahinon', 'month'], ['month', 'month'], ['months', 'month'],
+  ['saal', 'year'], ['saalon', 'year'], ['baras', 'year'], ['year', 'year'], ['years', 'year'], ['varsh', 'year'],
+  ['दिन', 'day'], ['दिनों', 'day'], ['हफ्ता', 'week'], ['हफ़्ता', 'week'], ['हफ्ते', 'week'], ['हफ़्ते', 'week'], ['हफ्तों', 'week'], ['सप्ताह', 'week'],
+  ['महीना', 'month'], ['महीने', 'month'], ['महीनों', 'month'], ['साल', 'year'], ['सालों', 'year'], ['वर्ष', 'year'],
+  ['நாள்', 'day'], ['நாட்கள்', 'day'], ['வாரம்', 'week'], ['வாரமா', 'week'], ['மாதம்', 'month'], ['மாசமா', 'month'],
+  ['দিন', 'day'], ['সপ্তাহ', 'week'], ['মাস', 'month'], ['বছর', 'year'],
+  ['दिवस', 'day'], ['आठवडा', 'week'], ['आठवडे', 'week'], ['महिना', 'month'], ['महिने', 'month'], ['वर्ष', 'year'],
+];
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const NUM_MAP = new Map(NUMBER_WORDS.map(([w, v]) => [n(w), v]));
+const UNIT_MAP = new Map(UNIT_WORDS.map(([w, u]) => [n(w), u]));
+const DURATION_RE = new RegExp(
+  `(?:^| )(\\d+(?:\\.\\d)?|${[...NUM_MAP.keys()].sort((a, b) => b.length - a.length).map(escape).join('|')}) (${[...UNIT_MAP.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map(escape)
+    .join('|')})(?= |$)`,
+  'g',
+);
+const SINCE_YESTERDAY = ['kal se', 'कल से', 'yesterday'];
+
+function findDuration(clause: string): { duration?: Duration; rest: string } {
+  let rest = clause;
+  let found: Duration | undefined;
+  for (const m of clause.matchAll(DURATION_RE)) {
+    const start = m.index + (m[0].startsWith(' ') ? 1 : 0);
+    const end = m.index + m[0].length;
+    rest = blank(rest, start, end - start);
+    if (negatedAfter(clause, end)) continue;
+    const num = NUM_MAP.get(m[1]) ?? m[1];
+    const unit = UNIT_MAP.get(m[2]);
+    if (unit) found = { n: num, unit };
+  }
+  if (!found && hasAny(clause, SINCE_YESTERDAY)) found = { n: 'yesterday', unit: 'day' };
+  return { duration: found, rest };
+}
+
+// ---------- glossary ----------
+
+const VARIANTS = GLOSSARY.flatMap((entry) =>
+  entry.variants.map((variant) => ({ entry, variant: n(variant), prefix: entry.lang !== 'hi' })),
+).sort((a, b) => b.variant.length - a.variant.length);
+
+const URINE_WORDS = ['peshab', 'pesab', 'urine', 'पेशाब', 'मूत्र'];
+
+function findTerms(clause: string): { hits: TermHit[]; rest: string } {
+  let rest = clause;
+  const hits: TermHit[] = [];
+  for (const { entry, variant, prefix } of VARIANTS) {
+    for (const pos of positions(rest, variant, prefix)) {
+      // Skip if the span was already taken by a longer phrase.
+      if (rest.slice(pos, pos + variant.length).trim() !== variant) continue;
+      const negated = negatedAfter(rest, pos + variant.length);
+      rest = blank(rest, pos, variant.length);
+      let id = entry.id;
+      if (id === 'burning' && hasAny(clause, URINE_WORDS)) id = 'burning_urine';
+      if (!hits.some((h) => h.id === id)) hits.push({ id, negated });
+    }
+  }
+  return { hits, rest };
+}
+
+// ---------- slot extractors ----------
+
+type Rule = { phrases: string[]; answer_en: string; sentence_en: string; say: string };
+
+const SEVERITY: [Severity, string[]][] = [
+  ['Mild', ['thoda', 'thodi', 'thora', 'halka', 'halki', 'zara sa', 'थोड़ा', 'थोड़ी', 'हल्का', 'हल्की']],
+  ['Moderate', ['beech wali', 'beech mein', 'theek thaak', 'madhyam', 'बीच वाली', 'ठीक ठाक']],
+  ['Severe', ['bahut', 'bohot', 'bahot', 'zyada', 'bardasht nahi', 'bahut tez', 'बहुत', 'ज़्यादा', 'खूब', 'सहन नहीं']],
+];
+const SEVERITY_BLOCK = ['bahut din', 'bahut time', 'bahut samay', 'बहुत दिन', 'बहुत समय'];
+
+const RULES: Record<string, Rule[]> = {
+  C5: [
+    { phrases: ['badh raha', 'badh rahi', 'badh gaya', 'badh gayi', 'badhta ja', 'badhti ja', 'zyada ho raha', 'zyada ho rahi', 'bigad', 'getting worse', 'बढ़ रहा', 'बढ़ रही', 'बढ़ गया', 'बढ़ गई', 'बढ़ता', 'ज़्यादा हो रहा'],
+      answer_en: 'Getting worse', sentence_en: 'Getting worse.', say: 'यह बढ़ रहा है' },
+    { phrases: ['kam ho raha', 'kam ho rahi', 'kam hua', 'ghat raha', 'theek ho raha', 'getting better', 'कम हो रहा', 'कम हो रही', 'कम हुआ', 'घट रहा'],
+      answer_en: 'Getting better', sentence_en: 'Getting better.', say: 'यह कम हो रहा है' },
+    { phrases: ['waisa hi', 'vaisa hi', 'waise hi', 'same hai', 'utna hi', 'वैसा ही', 'वैसे ही', 'उतना ही'],
+      answer_en: 'About the same', sentence_en: 'About the same over time.', say: 'यह वैसा ही है' },
+  ],
+  C7: [
+    { phrases: ['kuch nahi kiya', 'koi dawa nahi li', 'koi ilaaj nahi', 'dawa nahi li', 'कुछ नहीं किया', 'कोई दवा नहीं', 'दवा नहीं ली'],
+      answer_en: 'Nothing tried yet', sentence_en: 'Has not tried any treatment.', say: 'आपने अभी कोई इलाज नहीं लिया' },
+    { phrases: ['ghar ka ilaaj', 'ghar ka nuskha', 'gharelu', 'nuskha', 'desi ilaaj', 'ghar pe ilaaj', 'home remedy', 'घर का इलाज', 'घरेलू', 'नुस्खा', 'देसी इलाज'],
+      answer_en: 'Home remedy', sentence_en: 'Has tried a home remedy.', say: 'आपने घर का इलाज करके देखा है' },
+    { phrases: ['dawa li', 'dawai li', 'goli li', 'dawa kha', 'dawai kha', 'goli kha', 'medicine li', 'cream lagayi', 'cream lagai', 'दवा ली', 'दवाई ली', 'गोली ली', 'दवा खाई', 'गोली खाई', 'क्रीम लगाई'],
+      answer_en: 'Took medicine', sentence_en: 'Has taken some medicine for it.', say: 'आपने इसके लिए दवा ली है' },
+  ],
+  C8: [
+    { phrases: ['nahi dikhaya', 'kisi ko nahi dikhaya', 'नहीं दिखाया'],
+      answer_en: 'No', sentence_en: 'Has not seen a doctor for it.', say: 'आपने अभी डॉक्टर को नहीं दिखाया' },
+    { phrases: ['doctor ko dikhaya', 'daktar ko dikhaya', 'doctor ke paas gayi', 'dikhaya tha', 'डॉक्टर को दिखाया', 'दिखाया था'],
+      answer_en: 'Yes', sentence_en: 'Has seen a doctor for it before.', say: 'आपने पहले डॉक्टर को दिखाया है' },
+  ],
+  P2: [
+    { phrases: ['lagataar', 'hamesha', 'har samay', 'लगातार', 'हमेशा', 'हर समय'],
+      answer_en: 'Constant', sentence_en: 'The pain is constant.', say: 'दर्द लगातार रहता है' },
+    { phrases: ['aata jaata', 'kabhi kabhi', 'aata jata', 'आता जाता', 'कभी कभी'],
+      answer_en: 'Comes and goes', sentence_en: 'The pain comes and goes.', say: 'दर्द आता-जाता है' },
+  ],
+  M4: [
+    { phrases: ['time par nahi', 'time pe nahi', 'aage peeche', 'टाइम पर नहीं', 'आगे पीछे'],
+      answer_en: 'Irregular', sentence_en: 'Periods are irregular.', say: 'महीना आगे-पीछे होता है' },
+    { phrases: ['time par aata', 'time pe aata', 'टाइम पर आता'],
+      answer_en: 'Regular', sentence_en: 'Periods are regular.', say: 'महीना टाइम पर आता है' },
+  ],
+  B3: [
+    { phrases: ['garbh se nahi', 'pregnant nahi', 'pet se nahi', 'गर्भ से नहीं', 'पेट से नहीं'],
+      answer_en: 'Not pregnant', sentence_en: 'Not pregnant.', say: 'आप गर्भ से नहीं हैं' },
+  ],
+  B2: [
+    { phrases: ['mahine band', 'mahina band', 'mahwari band', 'मासिक बंद', 'महीने बंद', 'महीना बंद'],
+      answer_en: 'Periods have stopped', sentence_en: 'Periods have stopped.', say: 'आपके महीने बंद हो गए हैं' },
+  ],
+  B7: [
+    { phrases: ['koi bimari nahi', 'koi lambi bimari nahi', 'कोई बीमारी नहीं'],
+      answer_en: 'None', sentence_en: 'No long-term illness.', say: 'आपको कोई लंबी बीमारी नहीं है' },
+  ],
+  B8: [
+    { phrases: ['roz koi dawa nahi', 'koi dawa nahi leti', 'रोज़ कोई दवा नहीं', 'कोई दवा नहीं लेती'],
+      answer_en: 'None', sentence_en: 'No regular medicines.', say: 'आप रोज़ कोई दवा नहीं लेतीं' },
+  ],
+  B9: [
+    { phrases: ['allergy nahi', 'koi allergy nahi', 'एलर्जी नहीं', 'कोई एलर्जी नहीं'],
+      answer_en: 'None known', sentence_en: 'No known allergies.', say: 'आपको कोई एलर्जी नहीं है' },
+  ],
+};
+
+const COLOURS: { phrases: string[]; en: string; hi: string }[] = [
+  { phrases: ['peela', 'peeli', 'pila', 'yellow', 'पीला', 'पीली'], en: 'Yellowish', hi: 'पीला-सा' },
+  { phrases: ['hara', 'hari', 'green', 'हरा', 'हरी'], en: 'Greenish', hi: 'हरा-सा' },
+  { phrases: ['bhura', 'bhuri', 'brown', 'भूरा', 'भूरी'], en: 'Brownish', hi: 'भूरा-सा' },
+  { phrases: ['dahi jaisa', 'दही जैसा'], en: 'White, curd-like', hi: 'दही जैसा' },
+  { phrases: ['safed', 'white', 'सफ़ेद'], en: 'White', hi: 'सफ़ेद' },
+];
+
+const ILLNESSES: [string[], string, string][] = [
+  [['sugar', 'diabetes', 'शुगर', 'डायबिटीज'], 'diabetes (sugar)', 'शुगर'],
+  [['bp', 'blood pressure', 'बीपी', 'ब्लड प्रेशर'], 'blood pressure', 'बीपी'],
+  [['thyroid', 'थायराइड'], 'thyroid', 'थायराइड'],
+  [['asthma', 'dama', 'दमा'], 'asthma', 'दमा'],
+];
+
+/** Items whose answer is best kept in her own words. Words, when matched, mark the item covered. */
+const QUOTE_ITEMS: Record<string, string[]> = {
+  C6: ['se aaram', 'aaram milta', 'aaram milti', 'se badhta', 'se badhti', 'se zyada hota', 'से आराम', 'आराम मिलता', 'से बढ़ता'],
+  B2: ['pichla mahina', 'pichhla mahina', 'pichli baar mahina', 'last period', 'mahina aaya tha', 'पिछला महीना', 'पिछली बार', 'महीना आया था'],
+  B6: ['copper t', 'mala d', 'garbh rokne', 'nasbandi', 'condom', 'कॉपर टी', 'नसबंदी', 'गर्भ रोकने'],
+  B8: ['roz dawa', 'roz ki dawa', 'rozana dawa', 'roz goli', 'रोज़ दवा', 'रोज़ की दवा', 'रोज़ गोली'],
+  B9: ['allergy', 'एलर्जी'],
+  S1: ['pati', 'husband', 'patidev', 'sambandh', 'पति', 'संबंध'],
+};
+
+const DISCHARGE_CONTEXT = ['pani', 'paani', 'discharge', 'rang', 'पानी', 'रंग'];
+const AMOUNT: { phrases: string[]; en: string; hi: string }[] = [
+  { phrases: ['bahut aata', 'zyada aata', 'bahut aa raha', 'zyada aa raha', 'बहुत आता', 'ज़्यादा आता'], en: 'A lot', hi: 'पानी ज़्यादा आता है' },
+  { phrases: ['thoda aata', 'kam aata', 'थोड़ा आता', 'कम आता'], en: 'A little', hi: 'पानी थोड़ा आता है' },
+];
+
+function quoteSlot(orig: string): Slot {
+  return { status: 'covered', answer_en: `Her words: "${orig}"`, sentence_en: `In her words: "${orig}".`, say: orig, sayLang: 'any' };
+}
+
+/** Extracts everything one utterance says. `known` are modules picked by earlier utterances. */
+export function extract(text: string, known: readonly string[] = []): Extraction {
+  const out: Extraction = { slots: {}, terms: [], modules: [], flags: [] };
+  const clauses = splitClauses(text);
+  const modules = new Set(known);
+  const rests: { clause: Clause; rest: string }[] = [];
+
+  for (const clause of clauses) {
+    if (isDecline(clause.norm)) {
+      for (const item of BANK) {
+        if (item.topic_words.length && hasAny(clause.norm, item.topic_words)) {
+          out.slots[item.id] = { status: 'did_not_share', answer_en: '' };
+        }
+      }
+      continue;
+    }
+    const d = findDuration(clause.norm);
+    if (d.duration) out.duration = d.duration;
+    const t = findTerms(d.rest);
+    for (const hit of t.hits) {
+      if (!out.terms.some((h) => h.id === hit.id)) out.terms.push(hit);
+      const entry = GLOSSARY_BY_ID.get(hit.id);
+      if (entry?.module && !hit.negated) modules.add(entry.module);
+    }
+    rests.push({ clause, rest: t.rest });
+  }
+
+  const hasSymptom = out.terms.some((h) => !h.negated);
+  for (const { clause, rest } of rests) {
+    const c = clause.norm;
+    if (hasSymptom || hasAny(c, ['takleef', 'pareshani', 'तकलीफ', 'परेशानी'])) {
+      if (!hasAny(c, SEVERITY_BLOCK)) {
+        for (const [level, words] of SEVERITY) if (hasWord(rest, words)) out.severity = level;
+      }
+    }
+    for (const [id, rules] of Object.entries(RULES)) {
+      const rule = rules.find((r) => hasAny(c, r.phrases));
+      if (rule) out.slots[id] = { status: 'covered', answer_en: rule.answer_en, sentence_en: rule.sentence_en, say: rule.say, sayLang: 'hi' };
+    }
+    const discharge = modules.has('discharge');
+    if (discharge && hasAny(c, DISCHARGE_CONTEXT)) {
+      const colour = COLOURS.find((col) => hasWord(rest, col.phrases));
+      if (colour) {
+        out.slots.D1 = { status: 'covered', answer_en: colour.en, sentence_en: `Discharge is ${colour.en.toLowerCase()}.`, say: `पानी ${colour.hi} है`, sayLang: 'hi' };
+      }
+      const amount = AMOUNT.find((a) => hasAny(c, a.phrases));
+      if (amount) out.slots.D3 = { status: 'covered', answer_en: amount.en, sentence_en: `Amount: ${amount.en.toLowerCase()}.`, say: amount.hi, sayLang: 'hi' };
+    }
+    const ill = ILLNESSES.filter(([words]) => hasWord(c, words));
+    if (ill.length && !out.slots.B7) {
+      out.slots.B7 = {
+        status: 'covered',
+        answer_en: ill.map((i) => i[1]).join(', '),
+        sentence_en: `Has ${ill.map((i) => i[1]).join(' and ')}.`,
+        say: `आपको ${ill.map((i) => i[2]).join(' और ')} है`,
+        sayLang: 'hi',
+      };
+    }
+    for (const [id, words] of Object.entries(QUOTE_ITEMS)) {
+      if (out.slots[id]) continue;
+      if (hasAny(c, words)) out.slots[id] = quoteSlot(clause.orig);
+    }
+  }
+
+  const whole = normalise(text);
+  for (const flag of FLAGS) {
+    if (flag.all_of.every((group) => hasAny(whole, group))) out.flags.push(flag.id);
+  }
+  out.modules = [...modules].filter((m) => !known.includes(m));
+  return out;
+}
+
+export function flagReason(id: string): string {
+  return FLAGS.find((f) => f.id === id)?.reason_en ?? id;
+}
+
+// ---------- intent helpers used by the machine ----------
+
+const YES = ['haan', 'han', 'ha', 'haa', 'ji', 'ji haan', 'haanji', 'hanji', 'yes', 'ok', 'okay', 'theek hai', 'thik hai', 'bilkul', 'bhej do', 'bhej dijiye', 'akeli hoon', 'akeli hu', 'sahi hai',
+  'हाँ', 'हां', 'जी', 'जी हाँ', 'ठीक है', 'बिल्कुल', 'भेज दो', 'भेज दीजिए', 'अकेली हूँ', 'सही है',
+  'ஆமா', 'ஆம்', 'சரி', 'হ্যাঁ', 'হাঁ', 'ঠিক আছে', 'हो', 'होय', 'बरोबर'];
+const NO = ['nahi', 'nahin', 'nai', 'na', 'no', 'mat bhejo', 'नहीं', 'नही', 'ना', 'மாட்டேன்', 'இல்லை', 'না', 'নেই', 'नाही', 'नको'];
+
+function startsWithAny(norm: string, words: readonly string[]): boolean {
+  return words.some((w) => {
+    const p = n(w);
+    return norm === p || norm.startsWith(`${p} `);
+  });
+}
+
+export function isYes(text: string): boolean {
+  const t = normalise(text);
+  if (startsWithAny(t, NO)) return false;
+  return startsWithAny(t, YES);
+}
+
+export function isNo(text: string): boolean {
+  return startsWithAny(normalise(text), NO);
+}
+
+export function wordCount(text: string): number {
+  return normalise(text).split(' ').filter(Boolean).length;
+}
+

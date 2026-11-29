@@ -1,1 +1,14 @@
-[]
+[
+  { "id": "heavy_bleeding", "reason_en": "heavy bleeding",
+    "all_of": [["bahut zyada khoon", "bahut khoon", "zyada khoon", "khoon bahut", "khoon zyada", "heavy bleeding", "बहुत खून", "ज़्यादा खून", "खून बहुत", "খুব রক্ত", "அதிக ரத்தம்", "खूप रक्त"]] },
+  { "id": "fainting", "reason_en": "fainting",
+    "all_of": [["behosh", "behos", "gir gayi", "faint", "बेहोश", "गिर गई", "মূর্ছা", "மயக்கம்", "बेशुद्ध"]] },
+  { "id": "bleeding_dizzy", "reason_en": "dizziness with bleeding",
+    "all_of": [["khoon", "bleeding", "खून", "রক্ত", "ரத்தம்", "रक्त"], ["chakkar", "chakar", "dizzy", "चक्कर", "মাথা ঘোরা", "தலைசுற்றல்", "चक्कर येणे"]] },
+  { "id": "pregnancy_pain", "reason_en": "pain during pregnancy",
+    "all_of": [["garbh", "pet se", "ummeed se", "pregnant", "गर्भ", "पेट से", "उम्मीद से"], ["dard", "pain", "दर्द"]] },
+  { "id": "pregnancy_bleeding", "reason_en": "bleeding during pregnancy",
+    "all_of": [["garbh", "pet se", "ummeed se", "pregnant", "गर्भ", "पेट से", "उम्मीद से"], ["khoon", "bleeding", "खून"]] },
+  { "id": "high_fever", "reason_en": "high fever",
+    "all_of": [["tez bukhar", "tej bukhar", "bahut bukhar", "high fever", "तेज़ बुखार", "तेज बुखार", "बहुत बुखार"]] }
+]
