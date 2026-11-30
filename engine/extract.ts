@@ -155,6 +155,19 @@ function blank(text: string, start: number, length: number): string {
 const NEGATIONS = ['nahi', 'nahin', 'nai', 'na', 'नहीं', 'नही', 'ना', 'নেই', 'না', 'இல்லை', 'नाही', 'no', 'not', 'cannot', 'cant', 'never'];
 const NEG_SKIP = ['se', 'to', 'toh', 'bhi', 'hai', 'ka', 'ki', 'koi', 'से', 'तो', 'भी', 'है', 'का', 'की'];
 
+/** English puts it first: "no smell", "without any itching". */
+const BEFORE = ['no', 'without', 'नो'];
+const BEFORE_SKIP = ['bad', 'foul', 'any', 'more', 'such'];
+
+function negatedBefore(text: string, start: number): boolean {
+  const words = text.slice(0, start).trim().split(' ').filter(Boolean).slice(-3).reverse();
+  for (const w of words) {
+    if (BEFORE.some((neg) => n(neg) === w)) return true;
+    if (!BEFORE_SKIP.some((s) => n(s) === w)) return false;
+  }
+  return false;
+}
+
 /** Is the word after position `end` a negation (skipping small particles)? */
 function negatedAfter(text: string, end: number): boolean {
   const words = text.slice(end).trim().split(' ').filter(Boolean).slice(0, 3);
@@ -342,7 +355,7 @@ function findTerms(clause: string): { hits: TermHit[]; rest: string } {
     for (const pos of positions(rest, variant, prefix)) {
       // Skip if the span was already taken by a longer phrase.
       if (rest.slice(pos, pos + variant.length).trim() !== variant) continue;
-      const negated = negatedAfter(rest, pos + variant.length);
+      const negated = negatedAfter(rest, pos + variant.length) || negatedBefore(rest, pos);
       rest = blank(rest, pos, variant.length);
       let id = entry.id;
       if (id === 'burning' && hasAny(clause, URINE_WORDS)) id = 'burning_urine';
@@ -356,7 +369,7 @@ function findTerms(clause: string): { hits: TermHit[]; rest: string } {
     if (!near) continue;
     const pos = positions(rest, word)[0];
     if (pos === undefined) continue;
-    const negated = negatedAfter(rest, pos + word.length);
+    const negated = negatedAfter(rest, pos + word.length) || negatedBefore(rest, pos);
     rest = blank(rest, pos, word.length);
     if (!hits.some((h) => h.id === near.entry.id)) hits.push({ id: near.entry.id, negated, fuzzy: true });
   }

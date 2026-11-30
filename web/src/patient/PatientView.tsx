@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Lang } from '../../../engine/extract';
 import { type Effect, type Event, type MachineState, initialState, step } from '../../../engine/machine';
-import { durationEn } from '../../../engine/summary';
-import mockBrief from '../../../shared/mockBrief.json';
 import { PATIENT_APPOINTMENT_ID } from '../../../shared/seed';
 import type { AiCapabilities, AiResult, DemoState, IntakeStatus, LocationState } from '../../../shared/types';
 import { CUE_MS, earcons } from './earcons';
 import './patient.css';
-import type { Frame, Reading } from './speakerCheck';
-import { LANG_CODES, LANG_NAMES, VoiceIO, voiceSupport, voicesAvailable } from './voice';
+import { VoiceIO, voiceSupport } from './voice';
 
 // Dev A: the patient screen is a waveform and one button, with no words (v4 2.1).
-// Beside it, outside the "phone", are the demo aids: typed input, second-voice button, captions.
+// Beside it, outside the "phone", is the demo helper: the example flow to speak.
 
 const KOLAM_COLS = 4;
 const KOLAM_ROWS = 5;
@@ -64,39 +61,8 @@ function kolamPath(cols: number, rows: number): [number, number][] {
 
 const LOCATION_LANG: Record<LocationState, Lang> = { UP: 'hi', TN: 'ta', WB: 'bn', MH: 'mr', unknown: 'hi' };
 type Mode = 'idle' | 'speaking' | 'listening' | 'thinking' | 'paused' | 'busy';
-interface Caption {
-  id: number;
-  who: 'app' | 'her' | 'note';
-  text: string;
-  en?: string;
-}
-
-const PHASE_LABEL: Record<MachineState['phase'], string> = {
-  idle: 'Not started',
-  checking: 'Checking for an earlier intake',
-  greeting: 'Greeting: are you alone?',
-  waitAlone: 'Waiting until she is alone (tap to continue)',
-  open: 'Open answer',
-  invite: 'Short follow-up question',
-  regather: 'Regather: anything more?',
-  think: 'Silent 2-minute wait',
-  thinkCheck: '"Kuch aur yaad aaya?"',
-  readback: 'Summary read-back and consent',
-  edit: '"Kya badalna hai?"',
-  sending: 'Sending',
-  summarising: 'Reading her words (AI)',
-  postMenu: 'Already sent: withdraw or add?',
-  withdrawing: 'Withdrawing',
-};
-
 async function postJson(url: string, body: unknown) {
   return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-}
-
-/** The model's record in one line, shown in the demo captions. */
-function describeRecord(r: AiResult): string {
-  const each = r.symptoms.map((x) => [x.clinical_term, x.location, x.since && durationEn(x.since), x.severity?.toLowerCase()].filter(Boolean).join(' · '));
-  return each.length ? `AI record: ${each.join(' | ')}. Only parts that quote her were kept.` : 'The AI model read her words and added no complaint.';
 }
 
 /** The scripted walkthrough: what the app asks, and what to answer. */
@@ -120,60 +86,24 @@ export default function PatientView() {
   const running = useRef(false);
   const runToken = useRef(0);
   const silence = useRef<{ on: boolean; think: boolean; quietAfter?: number; sec: number; fired: Set<number> }>({ on: false, think: false, sec: 0, fired: new Set() });
-  const captionId = useRef(0);
   const canvas = useRef<HTMLCanvasElement>(null);
 
   const [mode, setMode] = useState<Mode>('idle');
   const [phase, setPhase] = useState<MachineState['phase']>('idle');
-  const [lang, setLang] = useState<Lang>('hi');
-  const [captions, setCaptions] = useState<Caption[]>([]);
-  const [showCaptions, setShowCaptions] = useState(true);
-  const [typed, setTyped] = useState('');
   const [micNote, setMicNote] = useState('');
-  const [autoPause, setAutoPause] = useState(true);
-  const [allowInterrupt, setAllowInterrupt] = useState(true);
-  const [voiceCheck, setVoiceCheck] = useState('Needs the microphone');
-  const [ai, setAi] = useState<AiCapabilities>({ mode: 'zero-key' });
-  const [sounds, setSounds] = useState(true);
   const aiRef = useRef(false);
-  const [sarvamVoice, setSarvamVoice] = useState(true);
-  const sarvamRef = useRef(true);
-  const soundsRef = useRef(true);
   const modeRef = useRef<Mode>('idle');
 
   const setModeBoth = (m: Mode) => {
     modeRef.current = m;
     setMode(m);
   };
-  // Every line of this conversation is kept in page memory until the next one starts.
-  const caption = (c: Omit<Caption, 'id'>) => setCaptions((list) => [...list, { ...c, id: ++captionId.current }]);
-  const captionList = useRef<HTMLOListElement>(null);
-  const [copyNote, setCopyNote] = useState('');
-
-  useEffect(() => {
-    const el = captionList.current;
-    if (el) el.scrollTop = el.scrollHeight; // keep the newest line in view
-    setCopyNote('');
-  }, [captions, showCaptions]);
-
-  const copyTranscript = async () => {
-    const who = { app: 'App', her: 'Heard', note: 'Note' };
-    const text = captions.map((c) => `${who[c.who]}: ${c.text}${c.en && c.en !== c.text ? `\n    (${c.en})` : ''}`).join('\n');
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyNote(`Copied ${captions.length} lines.`);
-    } catch {
-      setCopyNote('Could not copy: the browser blocked the clipboard.');
-    }
-  };
-
   // ---------- the effect runner ----------
 
   const dispatch = useCallback((ev: Event) => {
     const r = step(machine.current, ev);
     machine.current = r.state;
     setPhase(r.state.phase);
-    if (r.state.phase !== 'idle') setLang(r.state.lang); // she may have switched language
     if (r.effects.some((e) => e.type === 'stop')) {
       // Pause: stop speaking mid-sentence, stop listening, freeze the waveform.
       runToken.current++;
@@ -208,7 +138,6 @@ export default function PatientView() {
   }, []);
 
   const cue = (name: keyof typeof earcons) => {
-    if (!soundsRef.current) return;
     voice.current?.ignoreFor(CUE_MS);
     earcons[name]();
   };
@@ -219,7 +148,6 @@ export default function PatientView() {
       const res = await fetch('/api/ai/capabilities');
       const caps: AiCapabilities = res.ok ? await res.json() : { mode: 'zero-key' };
       aiRef.current = caps.mode === 'ai';
-      setAi(caps);
     } catch {
       aiRef.current = false;
     }
@@ -232,7 +160,7 @@ export default function PatientView() {
     else silence.current.on = true;
   };
 
-  /** She spoke or typed over the app: stop it, and drop the lines still waiting to be said. */
+  /** She spoke over the app: stop it, and drop the lines still waiting to be said. */
   const interrupt = () => {
     const pending = queue.current.find((e) => e.type === 'listen');
     runToken.current++;
@@ -248,7 +176,6 @@ export default function PatientView() {
       case 'say':
         silence.current.on = false;
         setModeBoth('speaking');
-        caption({ who: 'app', text: e.text, en: e.en });
         await v.speak(e.text, l, e.interruptible);
         break;
       case 'listen':
@@ -270,7 +197,6 @@ export default function PatientView() {
         } catch {
           /* the rules carry on */
         }
-        caption({ who: 'note', text: result ? describeRecord(result) : 'AI unavailable: using the built-in rules only.' });
         dispatch({ type: 'enriched', result });
         break;
       }
@@ -323,7 +249,6 @@ export default function PatientView() {
         silence.current.on = false;
         v.stopListening();
         setModeBoth('idle');
-        if (e.outcome !== 'not_alone') caption({ who: 'note', text: `Intake ended: ${e.outcome.replace('_', ' ')}. The transcript has been cleared from memory.` });
         break;
       case 'stop':
         break;
@@ -335,7 +260,6 @@ export default function PatientView() {
   useEffect(() => {
     const v = new VoiceIO({
       onUtterance: (text, interrupted, heardLang) => {
-        caption({ who: 'her', text });
         silence.current.sec = 0;
         dispatch({ type: 'utterance', text, interrupted, lang: heardLang });
       },
@@ -347,15 +271,11 @@ export default function PatientView() {
         silence.current.sec = 0;
         silence.current.fired.clear();
       },
-      onSecondVoice: () => {
-        caption({ who: 'note', text: 'A second voice was detected in the room. Paused.' });
-        dispatch({ type: 'secondVoice' });
-      },
+      onSecondVoice: () => dispatch({ type: 'secondVoice' }),
       onMicProblem: (reason) => setMicNote(reason),
-      onNote: (text) => caption({ who: 'note', text }),
+      onNote: (text) => console.info(text), // which speech service was used; never her words
     });
     voice.current = v;
-    void loadAi();
     // Load the browser's voices early (Chrome fills the list asynchronously).
     if ('speechSynthesis' in window) speechSynthesis.getVoices();
     return () => {
@@ -364,24 +284,6 @@ export default function PatientView() {
       v.close();
     };
   }, [dispatch]);
-
-  useEffect(() => {
-    if (voice.current) voice.current.autoPause = autoPause;
-  }, [autoPause]);
-
-  useEffect(() => {
-    if (voice.current) voice.current.allowInterrupt = allowInterrupt;
-  }, [allowInterrupt]);
-
-  useEffect(() => {
-    soundsRef.current = sounds;
-  }, [sounds]);
-
-  // Sarvam listens and speaks only when the server has a key and the switch is on.
-  useEffect(() => {
-    sarvamRef.current = sarvamVoice;
-    if (voice.current) voice.current.cloud = ai.mode === 'ai' && sarvamVoice;
-  }, [sarvamVoice, ai]);
 
   // Silence timers: 8 s, 20 s, 45 s after a question; 2 minutes during the think wait.
   // Once she has said something, a short quiet (quietAfter) moves the conversation on instead.
@@ -401,15 +303,6 @@ export default function PatientView() {
     }, 1000);
     return () => clearInterval(t);
   }, [dispatch]);
-
-  // Live numbers from the second-voice check, for tuning and for showing how it decides.
-  useEffect(() => {
-    const t = setInterval(() => {
-      const v = voice.current;
-      setVoiceCheck(v?.micOpen ? describeVoice(v.voiceReading()) : 'Needs the microphone');
-    }, 300);
-    return () => clearInterval(t);
-  }, []);
 
   // The waveform is a kolam: one unbroken sikku line weaving between a pulli dot grid, built as a
   // mirror curve (the line runs diagonally between the dots and turns at the border, so it never
@@ -533,35 +426,18 @@ export default function PatientView() {
       }
       await loadAi();
       machine.current = initialState(l, PATIENT_APPOINTMENT_ID, aiRef.current);
-      setLang(l);
-      setCaptions([]);
       v.resetSpeaker();
-      v.cloud = aiRef.current && sarvamRef.current;
+      v.cloud = aiRef.current; // with a key, Sarvam listens and speaks
       const support = voiceSupport();
-      if (!support.recognition) setMicNote('This browser has no speech recognition. Use the typed input (Chrome or Edge recommended).');
-      else if (!(await v.openMic())) setMicNote('Microphone blocked. The intake continues with the typed input.');
+      if (!support.recognition) setMicNote('This browser has no speech recognition. Use Chrome or Edge.');
+      else if (!(await v.openMic())) setMicNote('Microphone blocked. Allow it in the browser, then reload the page.');
       else setMicNote('');
-      const voices = voicesAvailable();
-      if (!v.cloud && !voices[l]) caption({ who: 'note', text: `This browser has no ${LANG_NAMES[l]} voice. Lines are shown here; try Edge for more Indian voices.` });
     }
     dispatch({ type: 'tap' });
   };
 
-  const onTyped = (ev: React.FormEvent) => {
-    ev.preventDefault();
-    const text = typed.trim();
-    if (!text) return;
-    setTyped('');
-    const interrupted = modeRef.current === 'speaking';
-    if (interrupted) interrupt(); // she may interrupt by answering
-    caption({ who: 'her', text });
-    silence.current.sec = 0;
-    dispatch({ type: 'utterance', text, interrupted });
-  };
-
   const buttonLabel =
     mode === 'paused' ? 'Resume' : mode === 'idle' ? (phase === 'waitAlone' ? 'I am alone now, continue' : 'Start speaking') : 'Pause';
-  const typingOpen = !['idle', 'checking', 'sending', 'withdrawing', 'waitAlone'].includes(phase) && mode !== 'paused';
 
   return (
     <section className="patient">
@@ -573,96 +449,12 @@ export default function PatientView() {
         </button>
       </div>
 
-      <aside className="aids" aria-label="Demo aids">
-        <h2>Demo aids</h2>
-        <p className="aids__note">Not part of the patient's screen, which shows no words.</p>
-        <dl className="aids__status">
-          <dt>Step</dt>
-          <dd>{PHASE_LABEL[phase]}{mode === 'paused' ? ' (paused)' : ''}</dd>
-          <dt>Voice</dt>
-          <dd>{LANG_NAMES[lang]} ({LANG_CODES[lang]}) · {ai.mode === 'ai' && sarvamVoice ? 'Sarvam listens and speaks; the browser notices turns' : 'browser speech'}</dd>
-          <dt>Mic</dt>
-          <dd>{micNote || (voice.current?.micOpen ? 'On' : 'Not started')}</dd>
-          <dt>Others</dt>
-          <dd>{voiceCheck}</dd>
-          <dt>AI</dt>
-          <dd>{ai.mode === 'ai' ? `On (${ai.model}). Her words are sent to the model service.` : 'Off: built-in rules only. Add SARVAM_API_KEY to .env to understand free speech.'}</dd>
-        </dl>
-
-        <form className="typed" onSubmit={onTyped}>
-          <label htmlFor="typed">Typed input (for a noisy hall, or with the mic blocked)</label>
-          <div className="typed__row">
-            <input
-              id="typed"
-              value={typed}
-              onChange={(e) => {
-                setTyped(e.target.value);
-                silence.current.sec = 0;
-              }}
-              placeholder={typingOpen ? 'e.g. teen hafte se neeche safed paani aa raha hai' : 'Tap the button first'}
-              disabled={!typingOpen}
-              autoComplete="off"
-            />
-            <button type="submit" disabled={!typingOpen || !typed.trim()}>
-              Say
-            </button>
-          </div>
-        </form>
-
-        <div className="aids__row">
-          <button type="button" onClick={() => dispatch({ type: 'secondVoice' })} disabled={mode === 'idle' || mode === 'paused'}>
-            Simulate second voice
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const res = await postJson('/api/intake/approve', mockBrief);
-                caption({ who: 'note', text: res.ok ? 'Sample brief (shared/mockBrief.json) sent to Dr. Rao.' : `Sample brief not sent (${res.status}): too late, or already unlocked.` });
-              } catch {
-                caption({ who: 'note', text: 'Sample brief not sent: server unreachable.' });
-              }
-            }}
-            disabled={mode !== 'idle'}
-          >
-            Send sample brief
-          </button>
-          <label className="aids__check">
-            <input type="checkbox" checked={autoPause} onChange={(e) => setAutoPause(e.target.checked)} /> Auto-pause on another voice
-          </label>
-          <label className="aids__check">
-            <input type="checkbox" checked={allowInterrupt} onChange={(e) => setAllowInterrupt(e.target.checked)} /> Let her interrupt
-          </label>
-          <label className="aids__check">
-            <input type="checkbox" checked={showCaptions} onChange={(e) => setShowCaptions(e.target.checked)} /> Captions
-          </label>
-          <label className="aids__check">
-            <input type="checkbox" checked={sounds} onChange={(e) => setSounds(e.target.checked)} /> Sound cues
-          </label>
-          {ai.mode === 'ai' && (
-            <label className="aids__check">
-              <input type="checkbox" checked={sarvamVoice} onChange={(e) => setSarvamVoice(e.target.checked)} /> Sarvam voice
-            </label>
-          )}
-        </div>
-
-        <div className="aids__row">
-          <button type="button" onClick={copyTranscript} disabled={!captions.length}>
-            Copy transcript
-          </button>
-          <span className="aids__hint" role="status">{copyNote}</span>
-        </div>
-
-        {showCaptions && (
-          <ol ref={captionList} className="captions" aria-live="polite">
-            {captions.map((c) => (
-              <li key={c.id} className={`cap cap--${c.who}`}>
-                <span className="cap__who">{c.who === 'app' ? 'App' : c.who === 'her' ? 'Heard' : 'Note'}</span>
-                <span className="cap__text" lang={c.who === 'app' ? LANG_CODES[lang] : undefined}>{c.text}</span>
-                {c.en && c.en !== c.text && <span className="cap__en">{c.en}</span>}
-              </li>
-            ))}
-          </ol>
+      <aside className="aids" aria-label="Demo helper">
+        <h2>Demo helper</h2>
+        {micNote && (
+          <p className="aids__problem" role="alert">
+            {micNote}
+          </p>
         )}
         <div className="flow">
           <h3>Follow this flow</h3>
@@ -675,7 +467,7 @@ export default function PatientView() {
             ))}
           </ol>
           <p className="aids__hint">
-            Type or say each line when the app has asked. After an answer, type <code>bas</code> (&ldquo;that&rsquo;s all&rdquo;) or stay quiet for a few seconds.
+            Say each line when the app has asked. After an answer, say <code>bas</code> (&ldquo;that&rsquo;s all&rdquo;) or stay quiet for a few seconds.
           </p>
           <p className="aids__hint">
             Any time: <code>dobara</code> repeats, <code>ruko</code> pauses, <code>band&nbsp;karo</code> discards everything. At &ldquo;anything more?&rdquo;, <code>soch leti hoon</code> asks it to wait.
@@ -684,12 +476,6 @@ export default function PatientView() {
       </aside>
     </section>
   );
-}
-
-function describeVoice(r: Reading): string {
-  const show = (f: Frame) => `${Math.round(f.pitch)} Hz, level ${f.rms.toFixed(3)}`;
-  if (!r.armed) return `Learning her voice ${r.learned}/${r.needed}`;
-  return `Hers ${show(r.hers!)} · last ${r.now ? show(r.now) : '–'} · other ${r.other}/${r.trigger}`;
 }
 
 function MicIcon({ mode }: { mode: Mode }) {

@@ -168,7 +168,7 @@ export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi'): 
     if (!item || NOT_FOR_MODEL.includes(id) || item.privacy === 'B') continue;
     const { answer: a, quote: q, say: spoken_ } = record(value);
     const quote = quoted(q);
-    let answer = english(a, 120);
+    let answer = english(a, 120)?.replace(/[.\s]+$/, '') || undefined;
     if (!answer || !quote || NOTHING_SAID.test(answer)) continue;
     if (answer.toLowerCase() === item.label_en.toLowerCase()) continue; // says nothing
     // Words that only name a complaint answer no further topic: reading them again would repeat it.

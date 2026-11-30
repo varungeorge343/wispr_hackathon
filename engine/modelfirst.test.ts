@@ -90,3 +90,19 @@ describe('English mixed into Hindi, written in English letters', () => {
     expect(state.data.utterances).toHaveLength(1);
   });
 });
+
+describe('English puts "no" before the word', () => {
+  const negated = (text: string) => extract(text, ['discharge']).terms.map((t) => t.negated);
+
+  it('hears "there is no bad smell" and "no pain" as absent', () => {
+    for (const text of ['पानी पीला सा है, and there is no bad smell', 'I have no pain', 'without any itching']) expect(negated(text), text).toContain(true);
+    const b = buildBrief({ ...emptyIntake('hi'), utterances: ['safed paani aa raha hai', 'and there is no bad smell'] }, 'a');
+    expect(b.summary_en).toContain('No foul smell');
+    expect(b.summary_patient).not.toContain('बदबू भी है');
+  });
+
+  it('still hears a complaint after a "no" that answers something else', () => {
+    for (const text of ['no, I have pain', 'nahi mujhe dard hai', 'I have a bad smell', 'pain is there']) expect(negated(text), text).not.toContain(true);
+  });
+});
+

@@ -1,4 +1,4 @@
-/* Dev A: patient screen (a phone with a kolam waveform and one button) plus the demo aids beside it.
+/* Dev A: patient screen (a phone with a kolam waveform and one button) plus the demo helper beside it.
    Same world as the doctor view: red-oxide, lime-wash, soot ink, indigo for her voice. */
 
 main:has(> .patient) { max-width: 1120px; padding: 28px 24px; }
@@ -61,7 +61,7 @@ main:has(> .patient) { max-width: 1120px; padding: 28px 24px; }
 @keyframes ring { 0% { box-shadow: 0 0 0 0 rgb(43 58 103 / 0.4); } 100% { box-shadow: 0 0 0 24px rgb(43 58 103 / 0); } }
 @media (prefers-reduced-motion: reduce) { .mic--speaking, .mic--listening { animation: none; } }
 
-/* ---------- demo aids: a plain tool beside the phone ---------- */
+/* ---------- demo helper: the example flow beside the phone ---------- */
 .aids {
   background: #fbfcfa;
   border: 1px solid #d6dbd2;
@@ -74,52 +74,12 @@ main:has(> .patient) { max-width: 1120px; padding: 28px 24px; }
   min-width: 0;
 }
 .aids h2 { margin: 0; font-size: 1.15rem; font-weight: 700; }
-.aids__note { margin: -10px 0 0; color: #4f4946; font-size: 0.9rem; }
+.aids__problem { margin: 0; padding: 8px 12px; background: #fbefd2; border-radius: 6px; font-size: 0.9rem; }
 .aids__hint { margin: 0; color: #4f4946; font-size: 0.85rem; line-height: 1.6; }
 .aids__hint code { background: #e7ebe5; padding: 1px 6px; border-radius: 4px; font-size: 0.8rem; font-family: inherit; }
-
-.aids__status { display: grid; grid-template-columns: 56px 1fr; gap: 6px 14px; margin: 0; font-size: 0.95rem; padding: 12px 14px; background: #f2f4f1; border-radius: 6px; }
-.aids__status dt { color: #4f4946; }
-.aids__status dd { margin: 0; font-weight: 600; }
-
-.aids button {
-  font: inherit;
-  font-size: 0.92rem;
-  border: 1px solid #b9bfb5;
-  background: #fbfcfa;
-  color: #24201f;
-  border-radius: 6px;
-  padding: 6px 14px;
-  cursor: pointer;
-  transition: border-color 0.15s ease-out, background 0.15s ease-out;
-}
-.aids button:hover:not(:disabled) { border-color: #7e2f22; }
-.aids button:disabled { color: #8d948a; border-color: #d6dbd2; cursor: not-allowed; }
-.aids button:focus-visible, .typed input:focus-visible, .aids__check input:focus-visible { outline: 2px solid #2b3a67; outline-offset: 2px; }
-.aids__row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
-.aids__check { display: flex; gap: 6px; align-items: center; font-size: 0.9rem; }
-.aids__check input { accent-color: #7e2f22; }
-
-.typed { display: grid; gap: 6px; }
-.typed label { font-size: 0.9rem; color: #4f4946; }
-.typed__row { display: flex; gap: 8px; }
-.typed input { flex: 1; font: inherit; padding: 9px 12px; border: 1px solid #b9bfb5; border-radius: 6px; min-width: 0; background: #fff; color: #24201f; }
-.typed input::placeholder { color: #6e6763; }
-.typed input:disabled { background: #f2f4f1; }
-.aids .typed button[type='submit'] { background: #7e2f22; color: #f6ede6; border-color: #7e2f22; font-weight: 700; }
-.aids .typed button[type='submit']:disabled { background: #e7ebe5; color: #8d948a; border-color: #d6dbd2; }
 
 .flow { display: grid; gap: 8px; border-top: 1px solid #d6dbd2; padding-top: 14px; }
 .flow h3 { margin: 0; font-size: 0.95rem; font-weight: 700; }
 .flow ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; font-size: 0.9rem; color: #4f4946; }
 .flow li code { display: block; width: fit-content; margin-top: 2px; background: #e7ebe5; color: #24201f; padding: 1px 6px; border-radius: 4px; font-size: 0.85rem; font-family: inherit; }
 
-.captions { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; max-height: 360px; overflow-y: auto; border-top: 1px solid #d6dbd2; scrollbar-color: #b9bfb5 transparent; }
-.cap { display: grid; grid-template-columns: 52px 1fr; gap: 2px 12px; padding: 10px 2px; border-bottom: 1px solid #e7ebe5; font-size: 0.95rem; }
-.cap__who { grid-row: span 2; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: #4f4946; padding-top: 3px; }
-.cap--app .cap__who { color: #7e2f22; }
-.cap--her .cap__who { color: #2b3a67; }
-.cap--note { background: #fbefd2; padding-left: 8px; padding-right: 8px; }
-.cap--note .cap__who { color: #7a5200; }
-.cap__text { line-height: 1.5; }
-.cap__en { color: #4f4946; font-size: 0.88rem; }

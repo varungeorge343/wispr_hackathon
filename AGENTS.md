@@ -18,19 +18,19 @@ npm start          # serve the built app on port 3000 (run `npm run build` first
 docker compose up --build   # the app as judges run it, on http://localhost:3000
 ```
 
-Use Chrome or Edge for voice. Everything works without a mic through the **typed input** in the Patient view's demo aids panel.
+Use Chrome or Edge, with a microphone: the app is voice only, with no typed input.
 
-## Try it end to end (typed)
+## Try it end to end
 
-1. **Patient** tab → tap the button → type `haan`.
-2. Type `teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai`, then `bas`. The follow-up asks only about colour and smell, never duration or severity.
-3. Type `ab paani peela sa ho gaya hai, badboo nahi hai` → `bas` → `badh raha hai, ghar ka nuskha kiya` → `bas`.
-4. At the read-back type `nahi`, then `do mahine, teen hafte nahi` (corrects the duration), then `haan`.
+1. **Patient** tab → tap the button → say `haan`.
+2. Say `teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai`, then `bas`. The follow-up asks only about colour and smell, never duration or severity.
+3. Say `ab paani peela sa ho gaya hai, badboo nahi hai` → `bas` → `badh raha hai, ghar ka nuskha kiya` → `bas`.
+4. At the read-back say `nahi`, then `do mahine, teen hafte nahi` (corrects the duration), then `haan`.
 5. **Doctor** tab: badge "Intake ready, unlocks 4:20". **Demo panel**: clock 4:21. **Doctor**: open Sunita's brief, then End consultation. `GET /api/doctor/brief/apt-sunita` now returns 404.
 
-The same flow is listed on screen in the demo aids (`FLOW` in `PatientView.tsx`); change both together. Shortcut: "Send sample brief" posts `shared/mockBrief.json`. Voice commands: `ruko`, `dobara`, `band karo`; a clearly different voice pauses.
+The same flow is listed on screen in the demo helper (`FLOW` in `PatientView.tsx`); change both together. It is kept simple so it also works without a key. Voice commands: `ruko`, `dobara`, `band karo`; a clearly different voice pauses.
 
-After an answer the app waits for quiet (or `bas`) before moving on, so a headless run must wait or type `bas`.
+After an answer the app waits for quiet (or `bas`) before moving on. A headless run needs a fake `SpeechRecognition` to feed her words.
 
 When driving the UI with a headless browser, stub `speechSynthesis.speak` to fire `onend` quickly, or every spoken line takes seconds. Switching `#patient` / `#doctor` / `#demo` is a hash change, not a reload: reload the page after rebuilding or you will test stale CSS and JS.
 
@@ -45,7 +45,7 @@ engine/     conversation engine, runs in the browser (no server calls)
   *.json          question bank, glossary, red flags, every spoken line (script.json)
 server/     Express API + in-memory store (unlock, delete, demo clock rules in store.ts)
 shared/     the contract: types.ts, seed.ts, mockBrief.json
-web/src/    patient/ (phone + demo aids; voice.ts, echo.ts for interrupting, speakerCheck.ts for the
+web/src/    patient/ (phone + demo helper; voice.ts, echo.ts for interrupting, speakerCheck.ts for the
             second-voice check), doctor/ (schedule + brief), demo/ (controls)
 docs/       deck (HTML + PDF), video script, checklist
 ```
@@ -64,7 +64,7 @@ Tests: `engine/engine.test.ts`, `engine/mockBrief.test.ts`, `server/store.test.t
 - **`shared/` is the contract** between the patient side and the server. Change it only deliberately, in its own commit.
 - **Frozen files:** `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `web/index.html`, `web/src/main.tsx`, `web/src/App.tsx`, `server/index.ts`. The page frame (nav, background) is restyled from `web/src/doctor/doctor.css` because `index.html` is frozen.
 - **One CSS file per view folder,** no shared stylesheet. Shared tokens are repeated per file (see `DESIGN.md`).
-- **Patient screen shows no words:** only the kolam canvas and one button. Demo aids sit beside the phone, outside it.
+- **Patient screen shows no words:** only the kolam canvas and one button. The demo helper (the example flow only) sits beside the phone, outside it.
 - **Doctor brief** has three zones (headline, "Her words → clinical meaning" with "Confirm and ask", history table), then Copy note, Helpful? and End consultation. Items she removed are shown only as "Not asked".
 - **The doctor reads English only.** Never put her own words into `summary_en` or coverage answers; say "not understood: ask her".
 - **Consent safety:** the greeting, urgent line, consent question and closing lines cannot be interrupted, and a "haan" spoken over the summary must not send.
