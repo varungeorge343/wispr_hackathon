@@ -1,4 +1,4 @@
-# Private-Health Voice Intake
+# ShanthamAI: Private-Health Voice Intake
 
 A woman with a private or embarrassing symptom speaks about it before her hospital appointment, in her own language, with no reading or typing. The app listens through her pauses, asks one short follow-up, reads back a summary, and sends it only if she agrees. Her doctor sees a 15-second English brief shortly before the appointment. The brief is deleted when the consultation ends.
 
