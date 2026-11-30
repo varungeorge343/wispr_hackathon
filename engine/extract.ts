@@ -27,6 +27,8 @@ export interface GlossaryEntry {
   chief?: boolean;
   module?: string;
   variants: string[];
+  /** The entry counts only when one of these is in the same clause. */
+  needs?: string[];
   say: Partial<Record<Lang, string>>;
   /** Wording for the read-back once she has said the colour is not white. */
   say_other_colour?: Partial<Record<Lang, string>>;
@@ -66,6 +68,8 @@ export type Severity = 'Severe' | 'Moderate' | 'Mild';
 export interface TermHit {
   id: string;
   negated: boolean;
+  /** Matched with one letter out (a mishearing): always Low confidence. */
+  fuzzy?: boolean;
 }
 
 export interface Extraction {
@@ -94,6 +98,7 @@ for (const zero of [0x0966, 0x09e6, 0x0be6]) {
 export function normalise(input: string): string {
   let t = input.normalize('NFD').replace(/़/g, '').normalize('NFC').toLowerCase();
   t = t.replace(/ँ/g, 'ं');
+  t = t.replace(/ी/g, 'ि').replace(/ू/g, 'ु'); // long and short i/u are often confused (बदबू / बदबु)
   t = t.replace(/[०-९০-৯௦-௯]/g, (d) => DIGITS[d] ?? d);
   t = t.replace(/[.,!?;:।॥|"'“”‘’()[\]{}\-–—…/\\*_]+/g, ' ');
   t = t
@@ -252,6 +257,8 @@ const DURATION_RE = new RegExp(
   'g',
 );
 const SINCE_YESTERDAY = ['kal se', 'कल से', 'yesterday'];
+/** "Two months ago" about her last period is not how long the problem has lasted. */
+const LAST_PERIOD = ['pichli baar mahina', 'pichla mahina', 'pichhla mahina', 'last period', 'mahina aaya tha', 'pehle aaya', 'पिछली बार महीना', 'पिछला महीना', 'महीना आया था', 'पहले आया'];
 
 function findDuration(clause: string): { duration?: Duration; rest: string } {
   let rest = clause;
@@ -270,15 +277,17 @@ function findDuration(clause: string): { duration?: Duration; rest: string } {
 }
 
 /** Replaces each "number unit" pair in her own words (e.g. "दो दिन") with `words`. Punctuation is kept. */
-export function replaceDuration(orig: string, words: string): string {
+export function replaceDuration(orig: string, words: string, current: Duration): string {
   const tokens = orig.split(/(\s+)/);
   const isNum = (t: string) => /^\d+(\.\d)?$/.test(n(t)) || NUM_MAP.has(n(t));
-  for (let i = 0; i < tokens.length - 2; i += 2) {
-    const unit = tokens[i + 2];
-    if (!isNum(tokens[i]) || !UNIT_MAP.has(n(unit))) continue;
-    const trail = unit.match(/[.,!?।]+$/)?.[0] ?? '';
-    tokens.splice(i, 3, words + trail);
-  }
+  const pairs: number[] = [];
+  for (let i = 0; i < tokens.length - 2; i += 2) if (isNum(tokens[i]) && UNIT_MAP.has(n(tokens[i + 2]))) pairs.push(i);
+  // With two lengths of time we cannot tell which she corrected; with the right one there is nothing to do.
+  if (pairs.length !== 1) return orig;
+  const [i] = pairs;
+  const unit = tokens[i + 2];
+  if ((NUM_MAP.get(n(tokens[i])) ?? n(tokens[i])) === current.n && UNIT_MAP.get(n(unit)) === current.unit) return orig;
+  tokens.splice(i, 3, words + (unit.match(/[.,!?।]+$/)?.[0] ?? ''));
   return tokens.join('');
 }
 
@@ -290,10 +299,32 @@ const VARIANTS = GLOSSARY.flatMap((entry) =>
 
 const URINE_WORDS = ['peshab', 'pesab', 'urine', 'पेशाब', 'मूत्र'];
 
+/** Single words long enough that one wrong letter still points to one entry. */
+const FUZZY = VARIANTS.filter((v) => v.entry.lang === 'hi' && !v.variant.includes(' ') && v.variant.length >= 5);
+
+/** True when the words differ by exactly one inserted, dropped or changed letter. */
+function oneApart(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const skipA = a.length >= b.length ? 1 : 0;
+  const skipB = b.length >= a.length ? 1 : 0;
+  return a.slice(i + skipA) === b.slice(i + skipB);
+}
+
+/** "pet mein BAHUT dard": a how-bad word inside a pain phrase must not hide the phrase. */
+const alternatives = (words: string[]) => words.map((w) => escape(n(w))).join('|');
+const INSIDE_PHRASE = new RegExp(
+  `(?<= (?:${alternatives(['mein', 'me', 'में'])}) )(?:(?:${alternatives(['bahut', 'bohot', 'bahot', 'zyada', 'kafi', 'thoda', 'thodi', 'halka', 'tez', 'बहुत', 'ज़्यादा', 'काफ़ी', 'थोड़ा', 'थोड़ी', 'हल्का', 'तेज़'])}) )+(?=(?:${alternatives(['dard', 'pain', 'दर्द', 'पेन'])})(?: |$))`,
+  'g',
+);
+
 function findTerms(clause: string): { hits: TermHit[]; rest: string } {
-  let rest = clause;
+  const lifted: string[] = [];
+  let rest = ` ${clause}`.replace(INSIDE_PHRASE, (words) => (lifted.push(words.trim()), '')).slice(1);
   const hits: TermHit[] = [];
   for (const { entry, variant, prefix } of VARIANTS) {
+    if (entry.needs && !hasAny(clause, entry.needs)) continue;
     for (const pos of positions(rest, variant, prefix)) {
       // Skip if the span was already taken by a longer phrase.
       if (rest.slice(pos, pos + variant.length).trim() !== variant) continue;
@@ -304,7 +335,28 @@ function findTerms(clause: string): { hits: TermHit[]; rest: string } {
       if (!hits.some((h) => h.id === id)) hits.push({ id, negated });
     }
   }
-  return { hits, rest };
+  // Misheard words, only where nothing matched exactly. The first letter may differ (खुजली / कुजली).
+  for (const word of rest.split(' ')) {
+    if (word.length < 5) continue;
+    const near = FUZZY.find((v) => oneApart(word, v.variant));
+    if (!near) continue;
+    const pos = positions(rest, word)[0];
+    if (pos === undefined) continue;
+    const negated = negatedAfter(rest, pos + word.length);
+    rest = blank(rest, pos, word.length);
+    if (!hits.some((h) => h.id === near.entry.id)) hits.push({ id: near.entry.id, negated, fuzzy: true });
+  }
+  // The lifted words are still hers: how bad is read from what is left over.
+  return { hits, rest: [rest, ...lifted].join(' ') };
+}
+
+/** How bad her words say it is, or nothing when they do not say. */
+export function readSeverity(text: string): Severity | undefined {
+  const t = normalise(text);
+  if (hasAny(t, SEVERITY_BLOCK)) return undefined;
+  let found: Severity | undefined;
+  for (const [level, words] of SEVERITY) if (hasWord(t, words)) found = level;
+  return found;
 }
 
 // ---------- slot extractors ----------
@@ -376,7 +428,7 @@ const RULES: Record<string, Rule[]> = {
 };
 
 const COLOURS: { phrases: string[]; en: string; hi: string }[] = [
-  { phrases: ['peela', 'peeli', 'peele', 'pila', 'pile', 'yellow', 'पीला', 'पीली', 'पीले'], en: 'Yellowish', hi: 'पीला-सा' },
+  { phrases: ['peela', 'peeli', 'peele', 'pila', 'pile', 'yellow', 'पीला', 'पीली', 'पीले', 'येलो'], en: 'Yellowish', hi: 'पीला-सा' },
   { phrases: ['hara', 'hari', 'green', 'हरा', 'हरी'], en: 'Greenish', hi: 'हरा-सा' },
   { phrases: ['bhura', 'bhuri', 'brown', 'भूरा', 'भूरी'], en: 'Brownish', hi: 'भूरा-सा' },
   { phrases: ['dahi jaisa', 'दही जैसा'], en: 'White, curd-like', hi: 'दही जैसा' },
@@ -435,7 +487,7 @@ export function extract(text: string, known: readonly string[] = []): Extraction
     if (!dec.rest) continue;
     const clause = { orig: whole.orig, norm: dec.rest };
     const d = findDuration(clause.norm);
-    if (d.duration) out.duration = d.duration;
+    if (d.duration && !hasAny(clause.norm, LAST_PERIOD)) out.duration = d.duration;
     const t = findTerms(d.rest);
     for (const hit of t.hits) {
       if (!out.terms.some((h) => h.id === hit.id)) out.terms.push(hit);
@@ -519,6 +571,11 @@ const VISITOR = ['namaste', 'namaskar', 'namaskaram', 'pranam', 'adaab', 'नम
 
 export function hasVisitorWord(text: string): boolean {
   return hasWord(normalise(text), VISITOR);
+}
+
+/** True when a negating word appears anywhere in what was said. */
+export function hasNegation(text: string): boolean {
+  return hasWord(normalise(text), NEGATIONS);
 }
 
 export function isNo(text: string): boolean {

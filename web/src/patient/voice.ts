@@ -77,6 +77,7 @@ export class VoiceIO {
   private noiseFloor = 0.004;
   autoPause = true;
   watchVisitor = true; // off at the greeting, where she may greet the app back
+  private cueUntil = 0;
 
   constructor(private events: VoiceEvents) {}
 
@@ -119,6 +120,11 @@ export class VoiceIO {
   /** A new intake: forget the voice learned in the last one. */
   resetSpeaker() {
     this.speaker.reset();
+  }
+
+  /** The app is playing a sound cue: it must not be taken for a voice. */
+  ignoreFor(ms: number) {
+    this.cueUntil = Date.now() + ms;
   }
 
   /** What the second-voice check currently sees, for the demo aids. */
@@ -307,7 +313,7 @@ export class VoiceIO {
     if (this.listening && (this.finals.length || this.interim) && now - this.lastResultAt > END_OF_ANSWER_MS) {
       this.emit([...this.finals, this.interim].join(' '));
     }
-    if (this.listening && !this.speaking) this.checkVoices();
+    if (this.listening && !this.speaking && now > this.cueUntil) this.checkVoices();
   }
 
   private checkVoices() {

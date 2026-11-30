@@ -1,8 +1,9 @@
 // Dev A: the patient conversation as a pure state machine (v4 section 4).
 // The UI feeds events in and carries out the effects (speak, listen, call the server).
 // It speaks only pre-written lines from script.json, plus the summary built from her words.
-import type { BriefInput, IntakeStatus } from '../shared/types';
+import type { AiResult, BriefInput, IntakeStatus } from '../shared/types';
 import { type Group, type Lang, hasAny, hasVisitorWord, isNo, isYes, normalise, wordCount } from './extract';
+import { detectLanguage } from './detectLang';
 import { buildFollowUp } from './invitation';
 import script from './script.json';
 import { type IntakeData, applyEdit, buildBrief, coverageOf, derive, emptyIntake, isRemoval } from './summary';
@@ -24,6 +25,7 @@ export type Phase =
   | 'thinkCheck' // "kuch aur yaad aaya?"
   | 'readback' // summary + consent
   | 'edit' // "kya badalna hai?"
+  | 'summarising' // AI on: waiting for the model before the read-back
   | 'sending'
   | 'postMenu' // brief already sent: withdraw or add?
   | 'withdrawing';
@@ -35,6 +37,7 @@ export type Effect =
   | { type: 'listen'; mode: ListenMode; fresh: boolean; quietAfter?: number } // quietAfter replaces the 8/20/45 s timers
   | { type: 'stop' } // stop speaking and listening at once, waveform freezes
   | { type: 'fetchStatus' }
+  | { type: 'enrich'; utterances: string[]; lang: Lang; known: string[] }
   | { type: 'approve'; brief: BriefInput }
   | { type: 'withdraw' }
   | { type: 'ended'; outcome: 'sent' | 'not_sent' | 'discarded' | 'withdrawn' | 'locked' | 'not_alone' };
@@ -46,13 +49,16 @@ export type Event =
   | { type: 'secondVoice' }
   | { type: 'status'; status: IntakeStatus | null }
   | { type: 'approved'; ok: boolean; conflict?: boolean }
-  | { type: 'withdrawn'; ok: boolean; conflict?: boolean };
+  | { type: 'withdrawn'; ok: boolean; conflict?: boolean }
+  | { type: 'enriched'; result: AiResult | null };
 
 export interface MachineState {
   phase: Phase;
   paused: boolean;
   lang: Lang;
   appointmentId: string;
+  /** True when the server has a model key; the summary is then written by the model. */
+  ai: boolean;
   data: IntakeData;
   /** The last question asked, repeated by "dobara" and on resume. */
   lastQuestion: Effect[];
@@ -73,12 +79,13 @@ type Line = Record<Lang | 'en', string>;
 const LINES = script.lines as unknown as Record<string, Line>;
 const DOCTOR = script.doctor as Line;
 
-export function initialState(lang: Lang, appointmentId: string): MachineState {
+export function initialState(lang: Lang, appointmentId: string, ai = false): MachineState {
   return {
     phase: 'idle',
     paused: false,
     lang,
     appointmentId,
+    ai,
     data: emptyIntake(lang),
     lastQuestion: [],
     regatherOffers: 0,
@@ -216,12 +223,21 @@ function toReadback(s: MachineState): Step {
     effects.push(say(s, 'urgent'));
     next = { ...s, urgentSaid: true };
   }
+  // With a model, it reads her words first. The urgent line never waits for it.
+  if (next.ai && next.data.ai === undefined && next.data.utterances.length) {
+    // The names the rules already use, so the model's record can match them.
+    const known = derive(next.data).terms.map((t) => t.clinical_term);
+    return {
+      state: { ...next, phase: 'summarising', paused: false, heard: false },
+      effects: [...effects, { type: 'enrich', utterances: next.data.utterances, lang: next.lang, known }],
+    };
+  }
   const step = ask(next, 'readback', readbackEffects(next));
   return { state: step.state, effects: [...effects, ...step.effects] };
 }
 
 function end(s: MachineState, key: string | null, outcome: Extract<Effect, { type: 'ended' }>['outcome']): Step {
-  const fresh = initialState(s.lang, s.appointmentId);
+  const fresh = initialState(s.lang, s.appointmentId, s.ai);
   const effects: Effect[] = [];
   if (key) effects.push(say(s, key));
   effects.push({ type: 'ended', outcome });
@@ -238,7 +254,7 @@ function send(s: MachineState): Step {
 export function step(s: MachineState, ev: Event): Step {
   // Pausing works the same everywhere.
   if (ev.type === 'secondVoice') {
-    if (s.paused || s.phase === 'idle' || s.phase === 'waitAlone' || s.phase === 'checking') return { state: s, effects: [] };
+    if (s.paused || s.phase === 'idle' || s.phase === 'waitAlone' || s.phase === 'checking' || s.phase === 'summarising') return { state: s, effects: [] };
     return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
   }
 
@@ -249,13 +265,18 @@ export function step(s: MachineState, ev: Event): Step {
     if (s.phase === 'idle') return { state: { ...s, phase: 'checking' }, effects: [{ type: 'fetchStatus' }] };
     if (s.phase === 'waitAlone') return ask(s, 'open', [say(s, 'open_question')]);
     // Tapping during the conversation pauses it, like "ruko".
-    if (s.phase !== 'checking' && s.phase !== 'sending' && s.phase !== 'withdrawing') {
+    if (s.phase !== 'checking' && s.phase !== 'sending' && s.phase !== 'withdrawing' && s.phase !== 'summarising') {
       return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
     }
     return { state: s, effects: [] };
   }
 
   if (s.paused) return { state: s, effects: [] };
+
+  if (ev.type === 'enriched') {
+    if (s.phase !== 'summarising') return { state: s, effects: [] };
+    return toReadback({ ...s, data: { ...s.data, ai: ev.result } });
+  }
 
   if (ev.type === 'status') {
     if (s.phase !== 'checking') return { state: s, effects: [] };
@@ -286,7 +307,7 @@ export function step(s: MachineState, ev: Event): Step {
       if (ev.seconds >= 120) return ask(s, 'thinkCheck', [say(s, 'think_check')]);
       return { state: s, effects: [] };
     }
-    if (['idle', 'checking', 'waitAlone', 'sending', 'withdrawing'].includes(s.phase)) return { state: s, effects: [] };
+    if (['idle', 'checking', 'waitAlone', 'sending', 'withdrawing', 'summarising'].includes(s.phase)) return { state: s, effects: [] };
     if (s.heard) return advance(s);
     if (ev.seconds >= 45) return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
     if (ev.seconds >= 20) return { state: { ...s, offeredRepeat: true }, effects: [say(s, 'silence_20'), listen('normal', false)] };
@@ -297,7 +318,7 @@ export function step(s: MachineState, ev: Event): Step {
   // ev.type === 'utterance'
   const text = ev.text.trim();
   if (!text) return { state: s, effects: [] };
-  if (['idle', 'checking', 'waitAlone', 'sending', 'withdrawing'].includes(s.phase)) return { state: s, effects: [] };
+  if (['idle', 'checking', 'waitAlone', 'sending', 'withdrawing', 'summarising'].includes(s.phase)) return { state: s, effects: [] };
 
   // Someone has come in: pause and keep none of these words. At the greeting she may be greeting the app back.
   if (s.phase !== 'greeting' && hasVisitorWord(text)) return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
@@ -309,7 +330,9 @@ export function step(s: MachineState, ev: Event): Step {
   if (s.offeredRepeat && isYes(text) && wordCount(text) <= 3) {
     return repeat({ ...s, offeredRepeat: false });
   }
-  const st: MachineState = { ...s, offeredRepeat: false };
+  // Reply in the language she speaks: the starting one is only a guess from her location.
+  const lang = ['greeting', 'open'].includes(s.phase) ? detectLanguage(text, s.lang) : s.lang;
+  const st: MachineState = { ...s, offeredRepeat: false, lang, data: { ...s.data, lang } };
 
   // A "haan" spoken over the summary is not consent: she has not heard the question yet.
   if (ev.interrupted && (st.phase === 'readback' || st.phase === 'edit') && isYes(text) && !isRemoval(text)) {
@@ -378,11 +401,14 @@ function applyAndReread(s: MachineState, text: string): Step {
   // Strip a leading "nahi," so "nahi, do mahine se hai" is read as the correction itself.
   const cleaned = text.replace(/^\s*(nahi|nahin|no|नहीं|नही)[\s,.।]+/i, '');
   const { data, changed } = applyEdit(s.data, cleaned);
-  if (!changed) {
+  // A model can act on wording the rules do not know, so with AI on any real correction counts.
+  const forModel = s.ai && !isRemoval(cleaned) && !isWhole(cleaned, [...NOTHING, ...FINISHED]);
+  if (!changed && !forModel) {
     const rounds = s.noChangeRounds + 1;
     if (rounds >= 3) return end(s, 'not_sent', 'not_sent');
     return ask({ ...s, noChangeRounds: rounds }, 'readback', readbackEffects(s));
   }
   const next = { ...s, data };
+  if (next.ai && data.ai === undefined) return toReadback(next);
   return ask(next, 'readback', readbackEffects(next));
 }

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Lang, hasVisitorWord } from '../../../engine/extract';
 import { type Effect, type Event, type MachineState, initialState, step } from '../../../engine/machine';
+import { durationEn } from '../../../engine/summary';
 import mockBrief from '../../../shared/mockBrief.json';
 import { PATIENT_APPOINTMENT_ID } from '../../../shared/seed';
-import type { DemoState, IntakeStatus, LocationState } from '../../../shared/types';
+import type { AiCapabilities, AiResult, DemoState, IntakeStatus, LocationState } from '../../../shared/types';
+import { CUE_MS, earcons } from './earcons';
 import './patient.css';
 import type { Frame, Reading } from './speakerCheck';
 import { LANG_CODES, LANG_NAMES, VoiceIO, voiceSupport, voicesAvailable } from './voice';
@@ -82,12 +84,19 @@ const PHASE_LABEL: Record<MachineState['phase'], string> = {
   readback: 'Summary read-back and consent',
   edit: '"Kya badalna hai?"',
   sending: 'Sending',
+  summarising: 'Reading her words (AI)',
   postMenu: 'Already sent: withdraw or add?',
   withdrawing: 'Withdrawing',
 };
 
 async function postJson(url: string, body: unknown) {
   return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
+/** The model's record in one line, shown in the demo captions. */
+function describeRecord(r: AiResult): string {
+  const each = r.symptoms.map((x) => [x.clinical_term, x.location, x.since && durationEn(x.since), x.severity?.toLowerCase()].filter(Boolean).join(' · '));
+  return each.length ? `AI record: ${each.join(' | ')}. Only parts that quote her were kept.` : 'The AI model read her words and added no complaint.';
 }
 
 /** The scripted walkthrough: what the app asks, and what to answer. */
@@ -124,13 +133,37 @@ export default function PatientView() {
   const [autoPause, setAutoPause] = useState(true);
   const [allowInterrupt, setAllowInterrupt] = useState(true);
   const [voiceCheck, setVoiceCheck] = useState('Needs the microphone');
+  const [ai, setAi] = useState<AiCapabilities>({ mode: 'zero-key' });
+  const [sounds, setSounds] = useState(true);
+  const aiRef = useRef(false);
+  const soundsRef = useRef(true);
   const modeRef = useRef<Mode>('idle');
 
   const setModeBoth = (m: Mode) => {
     modeRef.current = m;
     setMode(m);
   };
-  const caption = (c: Omit<Caption, 'id'>) => setCaptions((list) => [...list.slice(-7), { ...c, id: ++captionId.current }]);
+  // Every line of this conversation is kept in page memory until the next one starts.
+  const caption = (c: Omit<Caption, 'id'>) => setCaptions((list) => [...list, { ...c, id: ++captionId.current }]);
+  const captionList = useRef<HTMLOListElement>(null);
+  const [copyNote, setCopyNote] = useState('');
+
+  useEffect(() => {
+    const el = captionList.current;
+    if (el) el.scrollTop = el.scrollHeight; // keep the newest line in view
+    setCopyNote('');
+  }, [captions, showCaptions]);
+
+  const copyTranscript = async () => {
+    const who = { app: 'App', her: 'Heard', note: 'Note' };
+    const text = captions.map((c) => `${who[c.who]}: ${c.text}${c.en && c.en !== c.text ? `\n    (${c.en})` : ''}`).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyNote(`Copied ${captions.length} lines.`);
+    } catch {
+      setCopyNote('Could not copy: the browser blocked the clipboard.');
+    }
+  };
 
   // ---------- the effect runner ----------
 
@@ -138,6 +171,7 @@ export default function PatientView() {
     const r = step(machine.current, ev);
     machine.current = r.state;
     setPhase(r.state.phase);
+    if (r.state.phase !== 'idle') setLang(r.state.lang); // she may have switched language
     if (r.effects.some((e) => e.type === 'stop')) {
       // Pause: stop speaking mid-sentence, stop listening, freeze the waveform.
       runToken.current++;
@@ -145,6 +179,7 @@ export default function PatientView() {
       voice.current?.stopSpeaking();
       voice.current?.stopListening();
       silence.current.on = false;
+      if (modeRef.current !== 'paused') cue('paused');
       setModeBoth('paused');
       return;
     }
@@ -169,6 +204,24 @@ export default function PatientView() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const cue = (name: keyof typeof earcons) => {
+    if (!soundsRef.current) return;
+    voice.current?.ignoreFor(CUE_MS);
+    earcons[name]();
+  };
+
+  /** Asks the server whether a model key is set. */
+  const loadAi = async () => {
+    try {
+      const res = await fetch('/api/ai/capabilities');
+      const caps: AiCapabilities = res.ok ? await res.json() : { mode: 'zero-key' };
+      aiRef.current = caps.mode === 'ai';
+      setAi(caps);
+    } catch {
+      aiRef.current = false;
+    }
+  };
 
   /** Screen and silence timers for a "listen" effect. */
   const startListening = (e: Extract<Effect, { type: 'listen' }>) => {
@@ -203,9 +256,26 @@ export default function PatientView() {
       case 'listen':
         if (token !== runToken.current) return;
         v.watchVisitor = machine.current.phase !== 'greeting';
+        // A cue when the turn passes to her, not after every pause.
+        if (modeRef.current === 'speaking') cue('listening');
         v.listen(l);
         startListening(e);
         break;
+      case 'enrich': {
+        silence.current.on = false;
+        v.stopListening();
+        setModeBoth('busy');
+        let result: AiResult | null = null;
+        try {
+          const res = await postJson('/api/ai/extract', { utterances: e.utterances, lang: e.lang, known: e.known });
+          if (res.ok) result = ((await res.json()) as { result: AiResult }).result;
+        } catch {
+          /* the rules carry on */
+        }
+        caption({ who: 'note', text: result ? describeRecord(result) : 'AI unavailable: using the built-in rules only.' });
+        dispatch({ type: 'enriched', result });
+        break;
+      }
       case 'fetchStatus': {
         setModeBoth('busy');
         let status: IntakeStatus | null = null;
@@ -251,6 +321,7 @@ export default function PatientView() {
         break;
       }
       case 'ended':
+        if (e.outcome === 'sent') cue('sent');
         silence.current.on = false;
         v.stopListening();
         setModeBoth('idle');
@@ -286,6 +357,7 @@ export default function PatientView() {
       onMicProblem: (reason) => setMicNote(reason),
     });
     voice.current = v;
+    void loadAi();
     // Load the browser's voices early (Chrome fills the list asynchronously).
     if ('speechSynthesis' in window) speechSynthesis.getVoices();
     return () => {
@@ -302,6 +374,10 @@ export default function PatientView() {
   useEffect(() => {
     if (voice.current) voice.current.allowInterrupt = allowInterrupt;
   }, [allowInterrupt]);
+
+  useEffect(() => {
+    soundsRef.current = sounds;
+  }, [sounds]);
 
   // Silence timers: 8 s, 20 s, 45 s after a question; 2 minutes during the think wait.
   // Once she has said something, a short quiet (quietAfter) moves the conversation on instead.
@@ -451,7 +527,8 @@ export default function PatientView() {
       } catch {
         /* default Hindi */
       }
-      machine.current = initialState(l, PATIENT_APPOINTMENT_ID);
+      await loadAi();
+      machine.current = initialState(l, PATIENT_APPOINTMENT_ID, aiRef.current);
       setLang(l);
       setCaptions([]);
       v.resetSpeaker();
@@ -504,6 +581,8 @@ export default function PatientView() {
           <dd>{micNote || (voice.current?.micOpen ? 'On' : 'Not started')}</dd>
           <dt>Others</dt>
           <dd>{voiceCheck}</dd>
+          <dt>AI</dt>
+          <dd>{ai.mode === 'ai' ? `On (${ai.model}). Her words are sent to the model service.` : 'Off: built-in rules only. Add SARVAM_API_KEY to .env to understand free speech.'}</dd>
         </dl>
 
         <form className="typed" onSubmit={onTyped}>
@@ -553,10 +632,20 @@ export default function PatientView() {
           <label className="aids__check">
             <input type="checkbox" checked={showCaptions} onChange={(e) => setShowCaptions(e.target.checked)} /> Captions
           </label>
+          <label className="aids__check">
+            <input type="checkbox" checked={sounds} onChange={(e) => setSounds(e.target.checked)} /> Sound cues
+          </label>
+        </div>
+
+        <div className="aids__row">
+          <button type="button" onClick={copyTranscript} disabled={!captions.length}>
+            Copy transcript
+          </button>
+          <span className="aids__hint" role="status">{copyNote}</span>
         </div>
 
         {showCaptions && (
-          <ol className="captions" aria-live="polite">
+          <ol ref={captionList} className="captions" aria-live="polite">
             {captions.map((c) => (
               <li key={c.id} className={`cap cap--${c.who}`}>
                 <span className="cap__who">{c.who === 'app' ? 'App' : c.who === 'her' ? 'Heard' : 'Note'}</span>

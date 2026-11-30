@@ -1,6 +1,6 @@
 // Dev A: builds the brief (both summaries, terms, coverage) from what she said, and applies her edits.
 // Everything is re-derived from the utterances on each call, so edits and corrections stay consistent.
-import type { BriefInput, CoverageItem, Term } from '../shared/types';
+import type { AiResult, AiSymptom, BriefInput, CoverageItem, Term } from '../shared/types';
 import {
   BANK,
   BANK_BY_ID,
@@ -13,6 +13,7 @@ import {
   extract,
   NOT_UNDERSTOOD,
   flagReason,
+  readSeverity,
   hasAny,
   normalise,
   replaceDuration,
@@ -29,13 +30,29 @@ export interface IntakeData {
   prior?: BriefInput;
   /** Which follow-up topics each answer was given to (index into utterances). */
   answers?: { index: number; itemIds: string[] }[];
+  /** What the model understood, when a key is set. null: asked and failed. undefined: not asked yet. */
+  ai?: AiResult | null;
+}
+
+/** The model's result is used only while she has removed nothing: it was written from everything she said. */
+function usableAi(data: IntakeData): AiResult | undefined {
+  return data.ai && !data.removedItems.length && !data.removedTerms.length ? data.ai : undefined;
 }
 
 export function emptyIntake(lang: Lang, prior?: BriefInput): IntakeData {
   return { lang, utterances: [], removedItems: [], removedTerms: [], prior };
 }
 
+/** One complaint in the single record: what the phrase list and the model each know about it. */
+export interface Symptom {
+  name: string; // English
+  entry?: GlossaryEntry; // from the phrase list
+  model?: AiSymptom; // its place, time and how bad, or the whole complaint when the list lacks it
+}
+
 export interface Derived {
+  /** The complaints, each once. Both summaries are written from this list. */
+  symptoms: Symptom[];
   slots: Record<string, Slot>;
   terms: GlossaryEntry[];
   negatedTerms: GlossaryEntry[];
@@ -62,10 +79,46 @@ function joinList(items: string[], and: string): string {
   if (items.length <= 1) return items.join('');
   return `${items.slice(0, -1).join(', ')} ${and} ${items[items.length - 1]}`;
 }
-/** The doctor reads clinical terms in English; her phrase stays in the term list. */
-function tagged(entry: GlossaryEntry): string {
-  return entry.clinical_term;
+/** Modules where "where is it?" is a question. */
+const HAS_PLACE = ['pain', 'lump'];
+
+/** The doctor is told a place that the phrase list's name does not already say. */
+function addsPlace(x: Symptom): boolean {
+  return Boolean(x.model?.location && x.entry && HAS_PLACE.includes(x.entry.module ?? '') && !x.entry.fills?.includes('C4'));
 }
+
+/**
+ * Merges the two readings into one list. The phrase list names what it knows; the model adds each
+ * complaint's detail and the complaints the list lacks. A complaint the model left out stays.
+ */
+function recordOf(ai: AiResult | undefined, terms: GlossaryEntry[]): Symptom[] {
+  const chief = terms.filter((t) => t.chief);
+  const main = (chief.length ? chief : terms).map((entry): Symptom => ({ name: entry.clinical_term, entry }));
+  const added: Symptom[] = [];
+  for (const model of ai?.symptoms ?? []) {
+    const read = new Set(extract(model.quote, ['discharge']).terms.map((h) => h.id));
+    const same = terms.filter((t) => t.clinical_term.toLowerCase() === model.clinical_term.toLowerCase() || read.has(t.id));
+    if (!same.length) {
+      added.push({ name: model.clinical_term, model });
+      continue;
+    }
+    const mine = main.find((x) => !x.model && x.entry && same.includes(x.entry));
+    if (!mine) continue;
+    mine.model = model;
+    // A bare "pain" is little use to the doctor: say where.
+    if (mine.entry?.id === 'pain' && model.location) mine.name = `pain in the ${model.location.toLowerCase()}`;
+  }
+  // A bare "dard" said again later is the pain already listed, not a second one.
+  const detailed = main.some((x) => x.model && x.entry?.module === 'pain' && x.entry.id !== 'pain');
+  return [...main.filter((x) => !(detailed && x.entry?.id === 'pain' && !x.model)), ...added];
+}
+
+/** Whether length of time and how bad differ between complaints, so each must be said on its own. */
+function perSymptom(symptoms: Symptom[]) {
+  const times = new Set(symptoms.flatMap((x) => (x.model?.since ? [durationEn(x.model.since)] : [])));
+  return { time: times.size > 1, bad: symptoms.length > 1 && symptoms.some((x) => x.model?.severity) };
+}
+
 function sayOf(entry: GlossaryEntry, lang: Lang): string {
   return entry.say[lang] ?? entry.say.hi ?? entry.phrase;
 }
@@ -92,10 +145,13 @@ export function derive(data: IntakeData): Derived {
     for (const hit of ex.terms) {
       const entry = GLOSSARY_BY_ID.get(hit.id);
       if (!entry || data.removedTerms.includes(entry.id)) continue;
+      // A mishearing is never certain, and an exact hit for the same term takes precedence.
+      const found: GlossaryEntry = hit.fuzzy ? { ...entry, confidence: 'Low' } : entry;
       if (hit.negated) {
-        if (!positive.has(entry.id)) negated.set(entry.id, entry);
+        if (!positive.has(entry.id)) negated.set(entry.id, found);
       } else {
-        positive.set(entry.id, entry);
+        const earlier = positive.get(entry.id);
+        positive.set(entry.id, hit.fuzzy && earlier ? earlier : found);
         negated.delete(entry.id);
       }
     }
@@ -121,7 +177,7 @@ export function derive(data: IntakeData): Derived {
     slots[id] = {
       status: 'covered',
       answer_en: upperFirst(entries.map((e) => e.clinical_term).join(', ')),
-      sentence_en: nonChief.length ? `Also: ${joinList(nonChief.map(tagged), 'and')}.` : undefined,
+      sentence_en: nonChief.length ? `Also: ${joinList(nonChief.map((e) => e.clinical_term), 'and')}.` : undefined,
       say: nonChief.length ? (custom ? custom(says) : `साथ में ${says.join(' और ')} भी है`) : undefined,
       sayLang: 'hi',
     };
@@ -140,30 +196,57 @@ export function derive(data: IntakeData): Derived {
   }
 
   // Core items: what, since when, how bad.
-  const chief = terms.filter((t) => t.chief);
-  const what = chief.length ? chief : terms;
-  if (what.length) {
-    slots.C1 = { status: 'covered', answer_en: upperFirst(what.map((t) => t.clinical_term).join(', ')) };
-  } else if (data.utterances.length && !slots.C1) {
+  const ai = usableAi(data);
+  const symptoms = recordOf(ai, terms);
+  if (data.utterances.length && !terms.length) {
     // Her words are kept for the read-back to her; the doctor reads English only.
-    const first = data.utterances[0];
-    slots.C1 = { status: 'covered', answer_en: NOT_UNDERSTOOD.problem, say: first, sayLang: 'any' };
+    slots.C1 ??= { status: 'covered', answer_en: NOT_UNDERSTOOD.problem, say: data.utterances[0], sayLang: 'any' };
+  }
+  if (symptoms.length) {
+    const marked = symptoms.some((x) => !x.entry) ? ' (AI)' : '';
+    slots.C1 = { ...slots.C1, status: 'covered', answer_en: `${upperFirst(symptoms.map((x) => x.name).join(', '))}${marked}` };
   }
   if (duration) slots.C2 = { status: 'covered', answer_en: durationEn(duration) };
+  if (perSymptom(symptoms).time) {
+    const each = symptoms.flatMap((x) => (x.model?.since ? [`${x.name}: ${durationEn(x.model.since)}`] : []));
+    slots.C2 = { status: 'covered', answer_en: `${upperFirst(each.join('; '))} (AI)` };
+  }
   if (severity) slots.C3 = { status: 'covered', answer_en: severity };
+  // "Where" comes from the pain or lump itself, never from words about another complaint.
+  const hasPlace = (x: Symptom) => (x.entry ? HAS_PLACE.includes(x.entry.module ?? '') : /pain|ache|lump|swelling/i.test(x.name));
+  const place = symptoms.find((x) => x.model?.location && hasPlace(x))?.model?.location;
+  if (place) slots.C4 = { ...slots.C4, status: 'covered', answer_en: `${upperFirst(place)} (AI)` };
 
-  // A follow-up answer that filled none of the topics asked is noted under those topics.
+  // A follow-up answer that filled none of the topics asked is noted under those topics. When she
+  // said she did not know, the topics still empty say so, even if another was answered later.
   for (const { index, itemIds } of data.answers ?? []) {
     const ex = extractions[index];
-    if (!ex || itemIds.some((id) => slots[id])) continue;
-    if (!ex.declined && ex.understood) continue; // she answered something else; these stay "Not asked"
-    for (const id of itemIds) {
-      slots[id] = ex.declined ? { status: 'did_not_share', answer_en: '' } : { status: 'covered', answer_en: NOT_UNDERSTOOD.answered };
+    if (!ex) continue;
+    const empty = itemIds.filter((id) => !slots[id]);
+    if (ex.declined) {
+      for (const id of empty) slots[id] = { status: 'did_not_share', answer_en: '' };
+    } else if (!ex.understood && empty.length === itemIds.length) {
+      // Where she answered something else instead, these stay "Not asked".
+      for (const id of empty) slots[id] = { status: 'covered', answer_en: NOT_UNDERSTOOD.answered };
+    }
+  }
+
+  // The model fills only what the rules did not understand.
+  if (ai) {
+    const unclear: string[] = Object.values(NOT_UNDERSTOOD);
+    for (const [id, answer] of Object.entries(ai.slots)) {
+      if (!BANK_BY_ID.has(id)) continue;
+      // Marked, so the doctor knows which answers came from the model rather than the phrase list.
+      if (slots[id] && !unclear.includes(slots[id].answer_en)) continue;
+      const marked = `${answer.answer} (AI)`;
+      const label = BANK_BY_ID.get(id)?.label_en ?? id;
+      // Read back to her in her own words, so she approves exactly what the doctor is told.
+      slots[id] = { status: 'covered', answer_en: marked, sentence_en: `${label}: ${marked}.`, say: answer.quote, sayLang: 'any' };
     }
   }
 
   for (const id of data.removedItems) delete slots[id];
-  return { slots, terms, negatedTerms: [...negated.values()], modules: keptModules, flags: [...flags], duration, severity };
+  return { symptoms, slots, terms, negatedTerms: [...negated.values()], modules: keptModules, flags: [...flags], duration, severity };
 }
 
 // ---------- coverage ----------
@@ -201,7 +284,7 @@ export function coverageOf(data: IntakeData, d: Derived = derive(data)): Coverag
 
 // ---------- summaries ----------
 
-type ScriptSummary = { lead: string; lead_no_symptoms: string; since: string; severity: Record<Severity, string>; quoted: string };
+type ScriptSummary = { lead: string; lead_no_symptoms: string; since: string; severity: Record<Severity, string>; severity_of: Record<Severity, string>; quoted: string };
 const SUMMARY = script.summary as unknown as Record<Lang, ScriptSummary> & {
   units: Record<string, Record<string, string>>;
   numbers_hi: Record<string, string>;
@@ -232,7 +315,7 @@ function durationWords(d: Duration, lang: Lang): string {
 /** Her own words, with any duration she has since corrected put right. */
 function quoteOf(text: string, d: Derived, lang: Lang): string {
   const words = d.duration ? durationWords(d.duration, lang) : '';
-  return words ? replaceDuration(text, words) : text;
+  return words && d.duration ? replaceDuration(text, words, d.duration) : text;
 }
 
 /** Items the lead sentence already says, or that never get their own sentence. */
@@ -251,25 +334,54 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
   const sayIn = (t: GlossaryEntry) => (otherColour && t.say_other_colour?.[lang]) || sayOf(t, lang);
   const tpl = SUMMARY[lang];
   const and = (script as { and: Record<string, string> }).and[lang];
-  const chief = d.terms.filter((t) => t.chief);
+  const per = perSymptom(d.symptoms);
+  const timeOf = (x: Symptom) => (per.time && x.model?.since ? durationSay(x.model.since, lang) : '');
+  /** Her words already name the place, so they replace the phrase list's wording. */
+  const inHerWords = (x: Symptom) => addsPlace(x) && x.model?.location_said !== undefined && normalise(x.model.quote).includes(normalise(x.model.location_said));
+  const known = d.symptoms.flatMap((x) => (x.entry ? [{ ...x, said: inHerWords(x) && x.model ? x.model.quote : sayIn(x.entry) }] : []));
+  // Complaints the list lacks are read back in her own words.
+  const added = d.symptoms.flatMap((x) => (!x.entry && x.model ? [{ ...x, said: x.model.quote }] : []));
+  const addedQuote = added.length ? tpl.quoted.replace('{text}', added.map((x) => `${timeOf(x)}${quoteOf(x.said, d, lang)}`).join(', ')) : '';
   const parts: string[] = [];
-  const dur = d.duration ? durationSay(d.duration, lang) : '';
-  if (chief.length) {
-    parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(chief.map(sayIn), and)));
+  const dur = d.duration && !per.time ? durationSay(d.duration, lang) : '';
+  if (known.length) {
+    parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(known.map((x) => `${timeOf(x)}${x.said}`), and)));
+  } else if (added.length) {
+    if (dur) parts.push(tpl.lead_no_symptoms.replace('{duration}', dur));
+    parts.push(addedQuote);
   } else if (d.slots.C1?.sayLang === 'any' && d.slots.C1.say) {
     parts.push(tpl.quoted.replace('{text}', quoteOf(d.slots.C1.say, d, lang)));
-  } else if (d.terms.length) {
-    parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(d.terms.map(sayIn), and)));
   } else if (dur) {
     parts.push(tpl.lead_no_symptoms.replace('{duration}', dur));
   }
-  if (d.severity && parts.length) parts[0] += `, ${tpl.severity[d.severity]}`;
+  if (per.bad) {
+    for (const x of [...known, ...added]) {
+      // Not said twice when the words just read back already say it.
+      if (x.model?.severity && readSeverity(x.said) !== x.model.severity) parts.push(tpl.severity_of[x.model.severity].replace('{symptom}', x.said));
+    }
+  } else if (d.severity && parts.length) {
+    // Not said twice when the words just read back already say it.
+    const heard = known.length === 1 && inHerWords(known[0]) && readSeverity(known[0].said) === d.severity;
+    if (!heard) parts[0] += `, ${tpl.severity[d.severity]}`;
+  }
+  if (known.length && addedQuote) parts.push(addedQuote);
+  // "Safed paani" has already told her the colour is white.
+  const saidWhite = parts.some((p) => hasAny(normalise(p), ['safed', 'white', 'सफ़ेद']));
   const seen = new Set<string>();
-  for (const [, slot] of orderedSlots(data, d)) {
+  /** Her own words, unless an earlier part already says them. */
+  const quote = (said: string) => {
+    if (!parts.some((p) => ` ${normalise(p)} `.includes(` ${normalise(said)} `))) parts.push(tpl.quoted.replace('{text}', said));
+  };
+  // A place she gave elsewhere is read back too: she approves what the doctor is told.
+  for (const x of known) if (addsPlace(x) && !inHerWords(x) && x.model?.location_said) quote(x.model.location_said);
+  for (const [id, slot] of orderedSlots(data, d)) {
+    if (id === 'D1' && slot.answer_en === 'White' && saidWhite) continue;
     if (!slot.say || seen.has(slot.say)) continue;
     seen.add(slot.say);
-    if (slot.sayLang === 'any' || lang === 'hi') parts.push(slot.sayLang === 'any' ? tpl.quoted.replace('{text}', quoteOf(slot.say, d, lang)) : slot.say);
+    if (slot.sayLang === 'any') quote(slot.say);
+    else if (lang === 'hi') parts.push(slot.say);
   }
+  if (!d.duration && d.slots.C2?.sentence_en && d.slots.C2.say) quote(d.slots.C2.say);
   const fresh = parts.map((p) => p.trim().replace(/[।.]$/, '')).filter(Boolean);
   const stop = lang === 'hi' || lang === 'mr' ? '।' : lang === 'bn' ? '।' : '.';
   const text = fresh.length ? fresh.join(`${stop} `) + stop : '';
@@ -278,18 +390,30 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
 }
 
 export function englishSummary(data: IntakeData, d: Derived = derive(data)): string {
-  const chief = d.terms.filter((t) => t.chief);
   const sentences: string[] = [];
-  const lead = chief.length ? joinList(chief.map(tagged), 'and') : d.terms.length ? joinList(d.terms.map(tagged), 'and') : '';
-  if (lead) {
-    const sev = d.severity ? `, ${lowerFirst(d.severity)}` : '';
-    sentences.push(d.duration ? `For ${durationEn(d.duration)}: ${lead}${sev}.` : `${upperFirst(lead)}${sev}.`);
+  const per = perSymptom(d.symptoms);
+  const each = d.symptoms.map((x) => {
+    // A name like "abdominal pain" already says where.
+    const showPlace = !x.entry || (addsPlace(x) && x.entry.id !== 'pain');
+    const notes = [
+      showPlace ? x.model?.location : undefined,
+      per.bad && x.model?.severity ? lowerFirst(x.model.severity) : undefined,
+      per.time && x.model?.since ? durationEn(x.model.since) : undefined,
+    ].filter(Boolean);
+    return `${x.name}${notes.length ? ` (${notes.join(', ')})` : ''}${x.entry ? '' : ' (AI)'}`;
+  });
+  if (each.length) {
+    const severity = d.severity && !per.bad ? `, ${lowerFirst(d.severity)}` : '';
+    const lead = `${joinList(each, 'and')}${severity}`;
+    sentences.push(d.duration && !per.time ? `For ${durationEn(d.duration)}: ${lead}.` : `${upperFirst(lead)}.`);
   } else if (d.slots.C1?.sayLang === 'any') {
     sentences.push('Her description was not understood by the phrase list: ask her what brings her in.');
     if (d.duration) sentences.push(`For ${durationEn(d.duration)}.`);
   } else if (d.duration) {
     sentences.push(`For ${durationEn(d.duration)}.`);
   }
+  const since = d.slots.C2;
+  if (!d.duration && since?.sentence_en) sentences.push(since.sentence_en);
   for (const [, slot] of orderedSlots(data, d)) {
     if (slot.sentence_en && !sentences.includes(slot.sentence_en)) sentences.push(slot.sentence_en);
   }
@@ -300,6 +424,10 @@ export function englishSummary(data: IntakeData, d: Derived = derive(data)): str
 
 export function termsOf(data: IntakeData, d: Derived = derive(data)): Term[] {
   const out: Term[] = d.terms.map((t) => ({ her_phrase: t.phrase, clinical_term: t.clinical_term, confidence: t.confidence, source: 'dictionary' }));
+  for (const { entry, model } of d.symptoms) {
+    // The model reads between the lines, so the doctor always confirms its terms.
+    if (!entry && model) out.push({ her_phrase: model.her_phrase, clinical_term: model.clinical_term, confidence: 'Low', source: 'model' });
+  }
   for (const t of data.prior?.terms ?? []) if (!out.some((o) => o.her_phrase === t.her_phrase)) out.unshift(t);
   return out;
 }
@@ -370,7 +498,9 @@ export interface EditResult {
 
 /** "Kya badalna hai?" She removes something or corrects something. Nothing is asked again. */
 export function applyEdit(data: IntakeData, text: string): EditResult {
-  const before = JSON.stringify(buildBrief(data, 'x'));
+  // Changes are judged on what the rules read, so the model's text cannot hide or fake one.
+  const read = (d: IntakeData) => JSON.stringify(buildBrief({ ...d, ai: undefined }, 'x'));
+  const before = read(data);
   let next: IntakeData;
   if (isRemoval(text)) {
     const words = removalTarget(text);
@@ -399,8 +529,8 @@ export function applyEdit(data: IntakeData, text: string): EditResult {
     if (keptChief.length) removedItems.delete('C1');
     next = { ...data, removedTerms: [...removedTerms], removedItems: [...removedItems] };
   } else {
-    next = { ...data, utterances: [...data.utterances, text] };
+    // New words: the model has to read everything again.
+    next = { ...data, utterances: [...data.utterances, text], ai: undefined };
   }
-  const after = JSON.stringify(buildBrief(next, 'x'));
-  return { data: next, changed: before !== after };
+  return { data: next, changed: before !== read(next) };
 }

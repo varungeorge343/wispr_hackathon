@@ -55,9 +55,9 @@
   { "id": "S1", "label_en": "Partner / sexual contact", "group": "health", "module": "background", "privacy": "B", "order": 240,
     "topic_words": ["pati", "husband", "sambandh", "ghar wale", "पति", "संबंध"], "ask": { "hi": "", "en": "" } },
   { "id": "B2", "label_en": "Last period", "group": "health", "module": "background", "privacy": "A", "order": 250,
-    "topic_words": ["mahina", "mahine", "period", "mc", "महीना", "महीने"], "ask": { "hi": "पिछला महीना कब आया था?", "en": "When was your last period?" } },
+    "topic_words": ["mahina", "mahine", "period", "mc", "महीना", "महीने", "पीरियड"], "ask": { "hi": "पिछला महीना कब आया था?", "en": "When was your last period?" } },
   { "id": "B3", "label_en": "Pregnant now", "group": "health", "module": "background", "privacy": "A", "order": 260,
-    "topic_words": ["garbh", "pregnant", "bachcha", "गर्भ", "बच्चा"], "ask": { "hi": "क्या आप गर्भ से हो सकती हैं?", "en": "Could you be pregnant?" } },
+    "topic_words": ["garbh", "pregnant", "bachcha", "गर्भ", "बच्चा", "प्रेग्नेंट"], "ask": { "hi": "क्या आप गर्भ से हो सकती हैं?", "en": "Could you be pregnant?" } },
   { "id": "B6", "label_en": "Contraception", "group": "health", "module": "background", "privacy": "B", "order": 270,
     "topic_words": ["garbh rokne", "copper t", "goli khati", "nasbandi", "गर्भ रोकने"], "ask": { "hi": "", "en": "" } },
   { "id": "B7", "label_en": "Long-term illness", "group": "health", "module": "background", "privacy": "none", "order": 280,
@@ -65,5 +65,5 @@
   { "id": "B8", "label_en": "Regular medicines", "group": "health", "module": "background", "privacy": "none", "order": 290,
     "topic_words": ["roz dawa", "रोज़ दवा"], "ask": { "hi": "क्या रोज़ कोई दवा लेती हैं?", "en": "Do you take any daily medicine?" } },
   { "id": "B9", "label_en": "Allergies", "group": "health", "module": "background", "privacy": "none", "order": 300,
-    "topic_words": ["allergy", "एलर्जी"], "ask": { "hi": "किसी चीज़ से एलर्जी है?", "en": "Are you allergic to anything?" } }
+    "topic_words": ["allergy", "एलर्जी", "अलर्जी"], "ask": { "hi": "किसी चीज़ से एलर्जी है?", "en": "Are you allergic to anything?" } }
 ]

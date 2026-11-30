@@ -6,7 +6,7 @@ Instructions for any coding agent (Claude Code, Codex, Cursor and others) workin
 
 A voice-only pre-visit intake for women with private health symptoms. She speaks in Hindi, Hinglish, Tamil, Bengali or Marathi. The app listens through her pauses, asks one short follow-up about what is still missing, reads back a summary in her language, and sends it only if she agrees. Her doctor gets an English history table shortly before the appointment, and the brief is deleted when the consultation ends. It never diagnoses.
 
-Hackathon prototype: browser speech (Web Speech API), a deterministic engine (no LLM), an in-memory server, one container.
+Hackathon prototype: browser speech (Web Speech API), a rule engine, an optional language model (only when `SARVAM_API_KEY` is set), an in-memory server, one container.
 
 ## Run and check
 
@@ -39,7 +39,7 @@ When driving the UI with a headless browser, stub `speechSynthesis.speak` to fir
 ```
 engine/     conversation engine, runs in the browser (no server calls)
   extract.ts      text → slots, glossary terms, modules, red flags (Devanagari + romanised)
-  invitation.ts   the one short follow-up (associated symptoms only in the prototype)
+  invitation.ts   the one short follow-up: the two most useful gaps
   summary.ts      builds BriefInput (both summaries, terms, coverage); applies read-back edits
   machine.ts      pure state machine: step(state, event) → { state, effects }
   *.json          question bank, glossary, red flags, every spoken line (script.json)
@@ -50,19 +50,22 @@ web/src/    patient/ (phone + demo aids; voice.ts, echo.ts for interrupting, spe
 docs/       deck (HTML + PDF), video script, checklist
 ```
 
+Also: `engine/ai.ts` (checks model output), `engine/detectLang.ts`, `server/routes/ai.ts`, `web/src/doctor/brief.ts`, `web/src/patient/earcons.ts`.
+
 Tests: `engine/engine.test.ts`, `engine/mockBrief.test.ts`, `server/store.test.ts`, `web/src/patient/echo.test.ts`, `web/src/patient/speakerCheck.test.ts`. Add a test for any engine or rule change.
 
 ## Hard rules
 
-- **The app must start with no keys and no `.env`.** Do not add API keys or external services.
+- **The app must start with no keys and no `.env`.** The model is optional; every feature must work without it. Never commit a key, print it or read it into a log.
+- **The model returns one record that quotes her** (`engine/ai.ts`): each complaint once, with its own place, duration and severity, plus other answers. The rules read durations and severity from her words, and one complaint cannot borrow another's detail. `engine/summary.ts` merges the record with the phrase list and writes both summaries. The model writes no summaries, cannot set urgency, and what only it found is marked "(AI)" and "Confirm". Do not loosen this: its free text invented history in testing.
 - **Never log request bodies.** They hold health information. The audit log holds metadata only.
-- **The transcript never leaves the browser.** Only the approved `BriefInput` is sent (`POST /api/intake/approve`).
+- **The transcript stays in the browser** in zero-key mode. In AI mode the owner chose to send her words to the model service (`POST /api/ai/extract`); never store or log them. Only the approved `BriefInput` is stored (`POST /api/intake/approve`).
 - **No new npm packages** without the owner's agreement. Commit `package.json` and the lock alone if one is added.
 - **`shared/` is the contract** between the patient side and the server. Change it only deliberately, in its own commit.
 - **Frozen files:** `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `web/index.html`, `web/src/main.tsx`, `web/src/App.tsx`, `server/index.ts`. The page frame (nav, background) is restyled from `web/src/doctor/doctor.css` because `index.html` is frozen.
 - **One CSS file per view folder,** no shared stylesheet. Shared tokens are repeated per file (see `DESIGN.md`).
 - **Patient screen shows no words:** only the kolam canvas and one button. Demo aids sit beside the phone, outside it.
-- **Doctor brief** shows only the "Not a diagnosis" line, the urgent banner when flagged, the history table (English only, the full summary under "What the problem is") and End consultation. The owner reduced it from v4 section 6; do not add the removed panels back. Items she removed are shown only as "Not asked".
+- **Doctor brief** has three zones (headline, "Her words → clinical meaning" with "Confirm and ask", history table), then Copy note, Helpful? and End consultation. Items she removed are shown only as "Not asked".
 - **The doctor reads English only.** Never put her own words into `summary_en` or coverage answers; say "not understood: ask her".
 - **Consent safety:** the greeting, urgent line, consent question and closing lines cannot be interrupted, and a "haan" spoken over the summary must not send.
 - **Build only what is in the plan's scope table** (`context/build_plan.md` §2) or what the owner asked for since. The owner has since replaced its "one invitation" with one follow-up, and added interrupting and the greeting pause.

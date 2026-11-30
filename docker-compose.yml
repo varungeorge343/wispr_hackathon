@@ -3,3 +3,8 @@ services:
     build: .
     ports:
       - "3000:3000"
+    # All optional: read from a .env file if you make one, empty otherwise.
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
