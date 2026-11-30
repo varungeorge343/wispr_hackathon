@@ -58,3 +58,51 @@ export interface DemoState {
   now: string;
   location_state: LocationState;
 }
+
+/** GET /api/ai/capabilities. 'ai' only when a key is set on the server. */
+export interface AiCapabilities {
+  mode: 'ai' | 'zero-key';
+  model?: string;
+}
+
+/** One complaint in the model's record. Place, time and severity are present only when her words state them. */
+export interface AiSymptom {
+  clinical_term: string; // English
+  her_phrase: string; // Latin letters
+  quote: string; // her shortest words naming it
+  location?: string; // English
+  location_said?: string; // her words for the place
+  since?: { n: string; unit: 'day' | 'week' | 'month' | 'year' }; // read by the rules from her words
+  severity?: 'Severe' | 'Moderate' | 'Mild'; // read by the rules from her words
+}
+
+/**
+ * POST /api/ai/extract: one record of the whole conversation, each part tied to the words of hers that
+ * state it. No free-written summary: the app writes those itself. Checked on the server before it is returned.
+ */
+export interface AiResult {
+  symptoms: AiSymptom[]; // each complaint once
+  slots: Record<string, { answer: string; quote: string }>; // other topics, by question-bank item id, English answer
+}
+
+export interface AuditEvent {
+  at: string;
+  appointment_id: string;
+  event: string;
+  reason?: string;
+}
+
+/** GET /api/demo/ops: metadata and counts only, never anything she said. */
+export interface OpsMetrics {
+  booked: number;
+  created: number;
+  opened: number;
+  deleted: number;
+  withdrawn: number;
+  open_rate_pct: number | null;
+  helpful_yes: number;
+  helpful_total: number;
+  audit: AuditEvent[];
+  /** Phrases from our own list that were marked Low confidence, counted for dictionary review. */
+  phrase_queue: { phrase: string; clinical_term: string; count: number }[];
+}
