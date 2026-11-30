@@ -32,9 +32,9 @@ An example from a real run (the model's wording can vary). She says: *"दो �
 | Zero-key | For 2 weeks: pain, severe. |
 | AI | For 2 weeks: pain in the lower back (severe) and insomnia (AI). Treatment tried: hot water fomentation at home (AI). |
 
-To turn AI on, copy `.env.example` to `.env`, set `SARVAM_API_KEY`, and run `docker compose up --build` again. `LLM_BASE_URL` and `LLM_MODEL` can point at another OpenAI-style endpoint, such as a privately hosted model in production. The startup log and the Patient screen's demo aids show which mode is on, and in AI mode the captions show the record.
+To turn AI on, copy `.env.example` to `.env`, set `SARVAM_API_KEY`, and run `docker compose up --build` again. `LLM_BASE_URL` and `LLM_MODEL` can point at another OpenAI-style endpoint, such as a privately hosted model in production. The startup log and the privacy audit on the Demo panel show which mode is on.
 
-Untick **Sarvam voice** in the demo aids to listen and speak with the browser instead. If a Sarvam speech call fails or is slow, the app falls back to the browser by itself. Speech costs far more than understanding (our estimate: a few rupees a conversation), so the server caps speech calls per minute and per day.
+With a key, Sarvam listens and speaks. If a speech call fails or is slow, the app falls back to the browser by itself. Speech costs far more than understanding (our estimate: a few rupees a conversation), so the server caps speech calls per minute and per day.
 
 How the model is kept honest:
 
@@ -57,15 +57,15 @@ npm run check    # typecheck, tests, build
 
 The top switch has **Patient**, **Doctor** and **Demo panel**. Open the doctor view in a second window to watch both sides at once.
 
-- **Patient**: a phone screen with only a waveform and one button. Beside it, outside the phone, are the demo aids: a typed-input box, "Simulate second voice", "Send sample brief", switches for auto-pause, interrupting, captions, sound cues and (with a key) Sarvam voice, live readings from the second-voice check, the AI mode, captions with English glosses, and the scripted flow to follow.
+- **Patient**: a phone screen with only a waveform and one button. Beside it, outside the phone, is the demo helper: the example flow to speak. It is voice only, so it needs a microphone.
 - **Doctor**: Dr. Rao's schedule. Badges read "Intake ready, unlocks 4:20" (no content) and then "Open intake". The brief has three zones: the problem with since when, how bad and course; "Her words → clinical meaning" beside "Confirm and ask"; and the full history table. Below are "Copy note for record" (a plain note to paste into the hospital system), a one-tap "Helpful?" and "End consultation", which deletes it.
 - **Demo panel**: the clock (3:30, 4:17, 4:19, 4:21, 4:31, 6:46 pm), the patient's location (her starting language), cancel / no-show, reset, a **privacy audit** of events (never content), and pilot numbers: intakes, open rate, ratings, and our own uncertain phrases to review.
 
 ## Two-minute walkthrough
 
-Start with **Demo panel → Reset**. On **Patient**, tap the button and answer each question by voice or in the typed-input box. The same list is on screen under "Follow this flow".
+Start with **Demo panel → Reset**. On **Patient**, tap the button and answer each question by voice. The same list is on screen in the demo helper.
 
-| The app asks | Say or type |
+| The app asks | Say |
 |---|---|
 | Are you alone? | `haan` |
 | What is troubling you? | `teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai` |
@@ -90,7 +90,7 @@ Choose **End consultation**. The brief is gone (the API returns 404).
 - **One follow-up:** the two most useful topics she has not covered (since when and how bad first, then the complaint's own details), never an intimate topic. Then "Anything more?" once. `soch leti hoon` makes it wait silently for two minutes.
 - **Interrupting:** she can talk over the app. The greeting, the urgent warning, the consent question and the closing lines always finish, and a "haan" spoken over the summary does not send it.
 - **Pausing for privacy:** a clearly different voice in the room pauses the intake. Tapping the button or saying `ruko` also pauses; tapping again resumes.
-- **Sound cues:** a soft sound when it is her turn, on a pause, and when the summary is sent. Can be switched off.
+- **Sound cues:** a soft sound when it is her turn, on a pause, and when the summary is sent.
 - **Language:** the start follows her location; if she answers in another of the four languages, the replies switch.
 - **Other commands:** `dobara` (repeat), `band karo` (discard everything).
 
@@ -107,18 +107,18 @@ Other scenarios:
 - **English for the doctor:** the brief uses clinical terms. Her own phrase appears only in Latin letters. Where an answer was not understood it says so instead of guessing.
 - **The server** (`server/`) holds briefs in memory only and enforces the access window: unlock at the earlier of slot − 10 min or the previous patient finishing, never before slot − 30 min; delete on end consultation, next consultation started, cancel, no-show, withdrawal, or slot + 2 hours. Items she removed are shown to the doctor as "Not asked". It never logs request bodies.
 - **Voice** uses the browser's Web Speech API: recognition in `hi-IN`, `ta-IN`, `bn-IN` or `mr-IN`, and a female voice at 1x speed. To allow interrupting, recognition stays on while the app speaks, and words matching the app's own sentence are ignored. With a key, each of her turns is recorded in the page, sent once to Saaras (`saaras:v4`) and dropped, and lines are spoken by Bulbul (`bulbul:v4-flash`). An interrupted reply uses the browser's text, so the app's own voice is never sent.
-- **Second voice:** the app learns her pitch and loudness from the first 2 seconds she speaks. About 0.8 seconds of clearly different pitch (over 30%), at a quarter of her loudness or more, within the last 3 seconds of voice, pauses the intake. "Simulate second voice" does the same on demand.
+- **Second voice:** the app learns her pitch and loudness from the first 2 seconds she speaks. About 0.8 seconds of clearly different pitch (over 30%), at a quarter of her loudness or more, within the last 3 seconds of voice, pauses the intake.
 
 ## Honest limits
 
 - Chrome's Web Speech API sends audio to Google for recognition, and key mode sends it to Sarvam's hosted service too. Production must do neither. The production plan is a private Sarvam deployment or self-hosted AI4Bharat models (IndicConformer, Indic Parler-TTS).
 - AI mode sends her words to a hosted model service. That is for the demo and live link only; production would host the model privately.
-- Speech works in Chrome and Edge and needs internet. The typed input always works, including with the mic blocked.
+- Speech works in Chrome and Edge and needs internet. It also needs a microphone: there is no typed input.
 - Zero-key mode understands only listed phrases; other wording often reaches the doctor as "not understood: ask her". AI mode understands more, but can still miss or misread things, which is why its findings are marked to confirm. In AI mode, once she asks to remove something, the brief is rebuilt from the rules alone.
-- Without a key, the recogniser writes in the language it was started with, so switching language by voice works between Hindi and Marathi; the other switches work when typing. With a key, Saaras detects the language at the start of the conversation; this was tested with generated speech, not yet with native speakers.
+- Without a key, the recogniser writes in the language it was started with, so switching language by voice works between Hindi and Marathi; the other languages need a key. With a key, Saaras detects the language at the start of the conversation; this was tested with generated speech, not yet with native speakers.
 - The prototype asks one follow-up only. The rest is listed for the doctor to ask.
 - The second-voice check uses pitch and loudness, not a speaker model. A similar voice is not caught, someone talking over her mostly is not, and her own voice can trigger it if her pitch changes a lot. Someone who enters silently cannot be detected.
-- Interrupting depends on the speakers and the room. If the app cuts itself off, switch off "Let her interrupt".
+- Interrupting depends on the speakers and the room. If the app cuts itself off, use headphones.
 - Tamil, Bengali and Marathi lines are prototype translations, not yet checked by native speakers. Some browsers have no voice for them; Edge usually has more Indian voices.
 - The question bank and glossary are not clinically validated. The pilot numbers on the demo panel count this demo only.
 

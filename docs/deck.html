@@ -41,7 +41,7 @@
 <body>
 
 <section class="slide title">
-  <p class="kicker">Wispr Flow × Scaler HackOS · India Runs on Voice · Healthcare</p>
+  <p class="kicker">Scaler x Wispr Flow Voice First Hackathon<br>India Runs on Voice · Healthcare</p>
   <h1>Private-Health Voice Intake</h1>
   <p>A woman speaks about a private symptom before her hospital visit, in her own language, with no reading or typing. Her doctor gets a 15-second brief, visible only near the appointment and deleted when the consultation ends.</p>
 </section>
@@ -120,7 +120,7 @@
   <h2>Voice and language tools, and what happens if they get costly or stop</h2>
   <table>
     <tr><th>Layer</th><th>Prototype (today)</th><th>Production</th><th>If it gets costly or stops</th></tr>
-    <tr><td>Listening</td><td>Browser speech (Chrome, Edge). With a key: Sarvam Saaras.</td><td>Plan A: private Sarvam Saaras. Plan B: self-hosted AI4Bharat IndicConformer (MIT)</td><td>Switch to plan B; open weights, runs on our own GPUs. Typed input always works.</td></tr>
+    <tr><td>Listening</td><td>Browser speech (Chrome, Edge). With a key: Sarvam Saaras.</td><td>Plan A: private Sarvam Saaras. Plan B: self-hosted AI4Bharat IndicConformer (MIT)</td><td>Switch to plan B; open weights, runs on our own GPUs. Browser speech is today&#39;s fallback.</td></tr>
     <tr><td>Speaking</td><td>Browser female voice. With a key: Sarvam Bulbul.</td><td>Sarvam Bulbul, or AI4Bharat Indic Parler-TTS (Apache 2.0)</td><td>Open model; nearest-language fallback (Maithili → Hindi).</td></tr>
     <tr><td>Understanding</td><td>Rules (phrase and red-flag lists). With an optional key, Sarvam-105B reads the whole conversation.</td><td>Privately hosted language model, dictionary first</td><td>Falls back to the rules automatically; unknown phrases show as "ask her".</td></tr>
     <tr><td>Hosting</td><td>One Docker container, in-memory, no keys</td><td>Closed cloud in India, encrypted at rest, no logging of content</td><td>Small footprint; briefs live for hours, not years.</td></tr>
