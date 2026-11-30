@@ -176,7 +176,7 @@ export default function DemoPanel() {
             <h2 id="audit-h">Privacy audit</h2>
             <p className="guarantee">This app stores no audio and no transcript. The log below holds events and times, never anything she said.</p>
             <p className="muted">
-              {ai?.mode === 'ai' ? `AI mode (${ai.model}): during an intake her words are sent to the model service to pick out the facts.` : 'Zero-key mode: no language model is called.'} Browser speech recognition sends audio to Google.
+              {ai?.mode === 'ai' ? `AI mode (${ai.model}): during an intake her voice and words are sent to Sarvam, to write them out and understand them.` : 'Zero-key mode: no language model is called.'} Browser speech recognition sends audio to Google.
             </p>
             {ops.audit.length === 0 ? (
               <p className="muted">No events yet. Send an intake to see them.</p>

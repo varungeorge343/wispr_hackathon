@@ -3,7 +3,7 @@
 Order: problem, patient flow, doctor view, privacy and deletion. Must show: the app waiting through a pause, the one follow-up skipping what she already said, a privacy pause, a spoken correction, and End consultation deleting the brief.
 
 **Setup before recording**
-- Put your key in `.env` for AI mode, then Chrome, `docker compose up --build`, http://localhost:3000. Press Ctrl+Shift+R, then Demo panel → **Reset demo**. The demo aids must say "AI: On".
+- Put your key in `.env` for AI mode, then Chrome, `docker compose up --build`, http://localhost:3000. Press Ctrl+Shift+R, then Demo panel → **Reset demo**. The demo aids must say "AI: On", with **Sarvam voice** ticked.
 - Two windows side by side: left `#patient`, right `#doctor`. Captions on (they show the English gloss for viewers).
 - Speak the patient lines yourself, or type them in the typed-input box if the room is noisy. Record system audio so the app's voice is heard.
 - Wear no headphones if you want to show that it works on speakers. If it cuts itself off, untick **Let her interrupt**.
@@ -24,6 +24,6 @@ Order: problem, patient flow, doctor view, privacy and deletion. Must show: the 
 | 2:30–2:45 | Doctor → Demo panel | "She answers one tap and ends the consultation. The brief is deleted, and the audit shows events only, never what she said." | Tap **Yes**, then **End consultation**. Demo panel: show the Privacy audit. |
 | 2:45–2:58 | Title card | "This video uses an optional API key. Without it, Docker still runs, on rules that understand less. In production the model is hosted privately." | — |
 
-**Optional extras if time allows (cut first):** talk over the follow-up to show it stops and listens; `bahut zyada khoon aa raha hai aur chakkar aate hain` for the same-day-care line and the red banner; "Simulate second voice" if the second person is not picked up (say on camera that it is simulated).
+**Optional extras if time allows (cut first):** in a separate take, answer the open question in Tamil, Bengali or Marathi to show the app switching language; talk over the follow-up to show it stops and listens; `bahut zyada khoon aa raha hai aur chakkar aate hain` for the same-day-care line and the red banner; "Simulate second voice" if the second person is not picked up (say on camera that it is simulated).
 
-**Do not claim:** that it detects any family member (it catches only a clearly different voice), that it understands any wording, that the model writes the summaries, or that her words never leave the device (browser speech sends audio to Google, and AI mode sends text to Sarvam).
+**Do not claim:** that it detects any family member (it catches only a clearly different voice), that it understands any wording, that the model writes the summaries, or that her words never leave the device (browser speech sends audio to Google, and AI mode sends audio and text to Sarvam).

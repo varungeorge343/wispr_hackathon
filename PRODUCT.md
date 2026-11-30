@@ -26,7 +26,7 @@ Patient: a phone in her home, ideally alone, possibly with family nearby. Doctor
 - Doctor brief in three zones: headline with since when, how bad and course; her words mapped to clinical terms beside what to confirm and ask; history table. Then copy note, helpful yes/no, End consultation. English only. Never shows that something was removed.
 - Optional model (Sarvam) when a key is set: reads the whole conversation into one record that quotes her (each complaint once, with place, duration, severity); the app writes the summaries from it. New findings are marked for confirmation. Production would host it privately.
 - React + Vite + plain CSS, one CSS file per view folder, no new packages. `web/index.html` and `App.tsx` are frozen.
-- Prototype only: browser speech, rule engine with optional model, in-memory store, demo clock.
+- Prototype only: browser speech (with a key, Sarvam listens and speaks, falling back to the browser), rule engine with optional model, in-memory store, demo clock.
 
 ## Brand Commitments
 No product name (it is a feature inside a generic hospital app). Doctor: Dr. Rao. Demo patient: Sunita (composite persona).

@@ -1,7 +1,7 @@
 // Optional language-model helper. With no key the app runs on its rules and this answers "key not set".
 // With a key, her words go to the model service for this one request: nothing is stored or logged here.
 // The demo uses Sarvam's hosted API; production would point LLM_BASE_URL at a private deployment.
-import { Router } from 'express';
+import { Router, raw } from 'express';
 import { NOT_FOR_MODEL, cleanAiResult } from '../../engine/ai';
 import { BANK, type Lang } from '../../engine/extract';
 import script from '../../engine/script.json';
@@ -138,6 +138,105 @@ export function createExtractor(send: Send = fetch) {
   };
 }
 
+// ---------- speech: Sarvam's listening (Saaras) and voice (Bulbul), only with a key ----------
+
+const SPEECH_URL = 'https://api.sarvam.ai';
+const CODES: Record<Lang, string> = { hi: 'hi-IN', mr: 'mr-IN', ta: 'ta-IN', bn: 'bn-IN' };
+/**
+ * A female Bulbul voice for each language. v4-flash at the lowest temperature keeps the voice and its
+ * speed steady from line to line; with v3 the same sentence varied by more than half in length.
+ * There is no female Tamil voice in v4, so the Hindi one reads Tamil.
+ */
+const VOICES: Record<Lang, string> = { hi: 'ritu_hi_medical', mr: 'ishita_mr_conversational', ta: 'ritu_hi_medical', bn: 'roopa_bn_conversational' };
+const MAX_AUDIO_BYTES = 2_000_000;
+const MAX_SPOKEN_CHARS = 2000;
+const SPEECH_TIMEOUT_MS = 8000;
+/** Speech costs far more than understanding, so a public link is capped per minute and per day. */
+const SPEECH_PER_MINUTE = 60;
+const SPEECH_PER_DAY = 600;
+
+function limiter(now: () => number) {
+  let recent: number[] = [];
+  let day = '';
+  let today = 0;
+  return () => {
+    const t = now();
+    const date = new Date(t).toISOString().slice(0, 10);
+    if (date !== day) [day, today] = [date, 0];
+    recent = recent.filter((x) => t - x < 60_000);
+    if (recent.length >= SPEECH_PER_MINUTE || today >= SPEECH_PER_DAY) return false;
+    recent.push(t);
+    today++;
+    return true;
+  };
+}
+
+const isLang = (v: unknown): v is Lang => typeof v === 'string' && Object.hasOwn(LANGUAGES, v);
+
+export function createSpeech(send: Send = fetch, now: () => number = Date.now) {
+  const allow = { listen: limiter(now), speak: limiter(now) };
+  const NO_KEY = { code: 503, body: { error: 'key not set', fallback: true } };
+  const BAD = { code: 400, body: { error: 'bad request' } };
+  const BUSY = { code: 429, body: { error: 'too many requests', fallback: true } };
+  const DOWN = { code: 502, body: { error: 'speech unavailable', fallback: true } };
+
+  /** The reason only, never what was said. */
+  const failed = (what: string, e: unknown) => console.error(`${what} failed: ${e instanceof Error && /^\d+$/.test(e.message) ? e.message : 'no usable reply'}`);
+
+  return {
+    /** One short clip of her speech to text. `lang` is 'auto' while the language is still open. */
+    async transcribe(audio: unknown, contentType: string, lang: unknown, env: Env = process.env): Promise<{ code: number; body: object }> {
+      const apiKey = key(env);
+      if (!apiKey) return NO_KEY;
+      if (!Buffer.isBuffer(audio) || !audio.length || audio.length > MAX_AUDIO_BYTES || (lang !== 'auto' && !isLang(lang))) return BAD;
+      if (!allow.listen()) return BUSY;
+      const type = contentType.split(';')[0].trim() || 'audio/webm';
+      const form = new FormData();
+      form.set('file', new File([new Uint8Array(audio)], `speech.${type.split('/')[1] ?? 'webm'}`, { type }));
+      form.set('model', 'saaras:v4');
+      form.set('mode', 'transcribe');
+      form.set('language_code', lang === 'auto' ? 'unknown' : CODES[lang as Lang]);
+      try {
+        const res = await send(`${SPEECH_URL}/speech-to-text`, { method: 'POST', signal: AbortSignal.timeout(SPEECH_TIMEOUT_MS), headers: { 'api-subscription-key': apiKey }, body: form });
+        if (!res.ok) throw new Error(String(res.status));
+        const reply = (await res.json()) as { transcript?: unknown; language_code?: unknown };
+        if (typeof reply.transcript !== 'string') throw new Error('no transcript');
+        const heard = typeof reply.language_code === 'string' ? reply.language_code.slice(0, 2) : undefined;
+        // A language the app cannot answer in: the browser's text is used instead.
+        if (heard && !isLang(heard)) return { code: 422, body: { error: 'other language', fallback: true } };
+        return { code: 200, body: { text: reply.transcript.trim(), lang: heard ?? null } };
+      } catch (e) {
+        failed('Listening', e);
+        return DOWN;
+      }
+    },
+
+    /** One line of the app to audio. */
+    async speak(body: unknown, env: Env = process.env): Promise<{ code: number; body: object; audio?: Buffer }> {
+      const apiKey = key(env);
+      if (!apiKey) return NO_KEY;
+      const { text, lang } = (body ?? {}) as { text?: unknown; lang?: unknown };
+      if (typeof text !== 'string' || !text.trim() || text.length > MAX_SPOKEN_CHARS || !isLang(lang)) return BAD;
+      if (!allow.speak()) return BUSY;
+      try {
+        const res = await send(`${SPEECH_URL}/text-to-speech`, {
+          method: 'POST',
+          signal: AbortSignal.timeout(SPEECH_TIMEOUT_MS),
+          headers: { 'Content-Type': 'application/json', 'api-subscription-key': apiKey },
+          body: JSON.stringify({ text, language_code: CODES[lang], model: 'bulbul:v4-flash', speaker: VOICES[lang], pace: 1, temperature: 0.01, output_audio_codec: 'mp3' }),
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const { audios } = (await res.json()) as { audios?: string[] };
+        if (!audios?.length) throw new Error('no audio');
+        return { code: 200, body: {}, audio: Buffer.from(audios.join(''), 'base64') };
+      } catch (e) {
+        failed('Speaking', e);
+        return DOWN;
+      }
+    },
+  };
+}
+
 const router = Router();
 const extractor = createExtractor();
 
@@ -161,6 +260,20 @@ router.get('/capabilities', (_req, res) => {
 router.post('/extract', async (req, res) => {
   const r = await extractor(req.body);
   res.set('Cache-Control', 'no-store').status(r.code).json(r.body);
+});
+
+const speech = createSpeech();
+
+router.post('/stt', raw({ type: 'audio/*', limit: MAX_AUDIO_BYTES }), async (req, res) => {
+  const r = await speech.transcribe(req.body, req.get('content-type') ?? '', req.query.lang);
+  res.set('Cache-Control', 'no-store').status(r.code).json(r.body);
+});
+
+router.post('/tts', async (req, res) => {
+  const r = await speech.speak(req.body);
+  res.set('Cache-Control', 'no-store').status(r.code);
+  if (r.audio) res.type('audio/mpeg').send(r.audio);
+  else res.json(r.body);
 });
 
 export default router;

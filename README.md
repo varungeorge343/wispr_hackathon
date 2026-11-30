@@ -22,7 +22,8 @@ Open **http://localhost:3000** in **Chrome or Edge**. No keys and no `.env` file
 |---|---|---|
 | Understands | Our phrase lists, including one-letter mishearings | Free wording too: complaints our lists do not have, and where each one is |
 | Reading the conversation | Phrase by phrase | The whole conversation, as one record: each complaint once, with its own place, duration and severity |
-| Where her words go | No model is called | Sent as text to the model service during the intake |
+| Listens and speaks | The browser (Chrome or Edge) | Sarvam: Saaras writes out her speech and detects the language, Bulbul speaks. The browser still notices when she starts, stops or interrupts |
+| Where her voice and words go | Audio to Google, for browser speech; no model is called | Audio to Google and Sarvam, and text to the model, during the intake. Our server stores none of it |
 
 An example from a real run (the model's wording can vary). She says: *"दो हफ्ते से कमर के नीचे वाले हिस्से में बहुत दर्द रहता है, और रात को बिल्कुल नींद नहीं आती"*, then *"घर पर गरम पानी से सेंक किया था"*.
 
@@ -32,6 +33,8 @@ An example from a real run (the model's wording can vary). She says: *"दो �
 | AI | For 2 weeks: pain in the lower back (severe) and insomnia (AI). Treatment tried: hot water fomentation at home (AI). |
 
 To turn AI on, copy `.env.example` to `.env`, set `SARVAM_API_KEY`, and run `docker compose up --build` again. `LLM_BASE_URL` and `LLM_MODEL` can point at another OpenAI-style endpoint, such as a privately hosted model in production. The startup log and the Patient screen's demo aids show which mode is on, and in AI mode the captions show the record.
+
+Untick **Sarvam voice** in the demo aids to listen and speak with the browser instead. If a Sarvam speech call fails or is slow, the app falls back to the browser by itself. Speech costs far more than understanding (our estimate: a few rupees a conversation), so the server caps speech calls per minute and per day.
 
 How the model is kept honest:
 
@@ -54,7 +57,7 @@ npm run check    # typecheck, tests, build
 
 The top switch has **Patient**, **Doctor** and **Demo panel**. Open the doctor view in a second window to watch both sides at once.
 
-- **Patient**: a phone screen with only a waveform and one button. Beside it, outside the phone, are the demo aids: a typed-input box, "Simulate second voice", "Send sample brief", switches for auto-pause, interrupting, captions and sound cues, live readings from the second-voice check, the AI mode, captions with English glosses, and the scripted flow to follow.
+- **Patient**: a phone screen with only a waveform and one button. Beside it, outside the phone, are the demo aids: a typed-input box, "Simulate second voice", "Send sample brief", switches for auto-pause, interrupting, captions, sound cues and (with a key) Sarvam voice, live readings from the second-voice check, the AI mode, captions with English glosses, and the scripted flow to follow.
 - **Doctor**: Dr. Rao's schedule. Badges read "Intake ready, unlocks 4:20" (no content) and then "Open intake". The brief has three zones: the problem with since when, how bad and course; "Her words → clinical meaning" beside "Confirm and ask"; and the full history table. Below are "Copy note for record" (a plain note to paste into the hospital system), a one-tap "Helpful?" and "End consultation", which deletes it.
 - **Demo panel**: the clock (3:30, 4:17, 4:19, 4:21, 4:31, 6:46 pm), the patient's location (her starting language), cancel / no-show, reset, a **privacy audit** of events (never content), and pilot numbers: intakes, open rate, ratings, and our own uncertain phrases to review.
 
@@ -100,19 +103,19 @@ Other scenarios:
 ## How it works
 
 - **The conversation engine runs in the browser** (`engine/`): a state machine plus JSON files for the question bank (30 items), a colloquial glossary (45 entries, Hindi/Hinglish in both Devanagari and romanised spellings, plus a few in Tamil, Bengali and Marathi), 6 red-flag rules and every spoken line.
-- **What is sent:** only the summary she approved, the term list and the history checklist (`POST /api/intake/approve`). In AI mode, her words also go to the model service through `POST /api/ai/extract`; our server neither stores nor logs them. The transcript is cleared from memory when the intake ends.
+- **What is sent:** only the summary she approved, the term list and the history checklist (`POST /api/intake/approve`). In AI mode, her words also go to the model service (`POST /api/ai/extract`), and her audio and the app's lines to Sarvam speech (`/api/ai/stt`, `/api/ai/tts`); our server neither stores nor logs them. The transcript is cleared from memory when the intake ends.
 - **English for the doctor:** the brief uses clinical terms. Her own phrase appears only in Latin letters. Where an answer was not understood it says so instead of guessing.
 - **The server** (`server/`) holds briefs in memory only and enforces the access window: unlock at the earlier of slot − 10 min or the previous patient finishing, never before slot − 30 min; delete on end consultation, next consultation started, cancel, no-show, withdrawal, or slot + 2 hours. Items she removed are shown to the doctor as "Not asked". It never logs request bodies.
-- **Voice** uses the browser's Web Speech API: recognition in `hi-IN`, `ta-IN`, `bn-IN` or `mr-IN`, and a female voice at 1x speed. To allow interrupting, recognition stays on while the app speaks, and words matching the app's own sentence are ignored.
+- **Voice** uses the browser's Web Speech API: recognition in `hi-IN`, `ta-IN`, `bn-IN` or `mr-IN`, and a female voice at 1x speed. To allow interrupting, recognition stays on while the app speaks, and words matching the app's own sentence are ignored. With a key, each of her turns is recorded in the page, sent once to Saaras (`saaras:v4`) and dropped, and lines are spoken by Bulbul (`bulbul:v4-flash`). An interrupted reply uses the browser's text, so the app's own voice is never sent.
 - **Second voice:** the app learns her pitch and loudness from the first 2 seconds she speaks. About 0.8 seconds of clearly different pitch (over 30%), at a quarter of her loudness or more, within the last 3 seconds of voice, pauses the intake. "Simulate second voice" does the same on demand.
 
 ## Honest limits
 
-- Chrome's Web Speech API sends audio to Google for recognition, which production must not do. The production plan is a private Sarvam deployment or self-hosted AI4Bharat models (IndicConformer, Indic Parler-TTS).
+- Chrome's Web Speech API sends audio to Google for recognition, and key mode sends it to Sarvam's hosted service too. Production must do neither. The production plan is a private Sarvam deployment or self-hosted AI4Bharat models (IndicConformer, Indic Parler-TTS).
 - AI mode sends her words to a hosted model service. That is for the demo and live link only; production would host the model privately.
 - Speech works in Chrome and Edge and needs internet. The typed input always works, including with the mic blocked.
 - Zero-key mode understands only listed phrases; other wording often reaches the doctor as "not understood: ask her". AI mode understands more, but can still miss or misread things, which is why its findings are marked to confirm. In AI mode, once she asks to remove something, the brief is rebuilt from the rules alone.
-- The recogniser writes in the language it was started with, so switching language by voice works between Hindi and Marathi; the other switches work when typing.
+- Without a key, the recogniser writes in the language it was started with, so switching language by voice works between Hindi and Marathi; the other switches work when typing. With a key, Saaras detects the language at the start of the conversation; this was tested with generated speech, not yet with native speakers.
 - The prototype asks one follow-up only. The rest is listed for the doctor to ask.
 - The second-voice check uses pitch and loudness, not a speaker model. A similar voice is not caught, someone talking over her mostly is not, and her own voice can trigger it if her pitch changes a lot. Someone who enters silently cannot be detected.
 - Interrupting depends on the speakers and the room. If the app cuts itself off, switch off "Let her interrupt".

@@ -120,12 +120,12 @@
   <h2>Voice and language tools, and what happens if they get costly or stop</h2>
   <table>
     <tr><th>Layer</th><th>Prototype (today)</th><th>Production</th><th>If it gets costly or stops</th></tr>
-    <tr><td>Listening</td><td>Browser Web Speech API (Chrome, Edge)</td><td>Plan A: private Sarvam Saaras. Plan B: self-hosted AI4Bharat IndicConformer (MIT)</td><td>Switch to plan B; open weights, runs on our own GPUs. Typed input always works.</td></tr>
-    <tr><td>Speaking</td><td>Browser speech synthesis, female voice, 1x</td><td>Sarvam Bulbul, or AI4Bharat Indic Parler-TTS (Apache 2.0)</td><td>Open model; nearest-language fallback (Maithili → Hindi).</td></tr>
+    <tr><td>Listening</td><td>Browser speech (Chrome, Edge). With a key: Sarvam Saaras.</td><td>Plan A: private Sarvam Saaras. Plan B: self-hosted AI4Bharat IndicConformer (MIT)</td><td>Switch to plan B; open weights, runs on our own GPUs. Typed input always works.</td></tr>
+    <tr><td>Speaking</td><td>Browser female voice. With a key: Sarvam Bulbul.</td><td>Sarvam Bulbul, or AI4Bharat Indic Parler-TTS (Apache 2.0)</td><td>Open model; nearest-language fallback (Maithili → Hindi).</td></tr>
     <tr><td>Understanding</td><td>Rules (phrase and red-flag lists). With an optional key, Sarvam-105B reads the whole conversation.</td><td>Privately hosted language model, dictionary first</td><td>Falls back to the rules automatically; unknown phrases show as "ask her".</td></tr>
     <tr><td>Hosting</td><td>One Docker container, in-memory, no keys</td><td>Closed cloud in India, encrypted at rest, no logging of content</td><td>Small footprint; briefs live for hours, not years.</td></tr>
   </table>
-  <p style="margin:14px 0 0;font-size:18px">Starts with <strong>no API keys</strong>. With a key, her words go to Sarvam's hosted API (demo only). Production never sends health speech to a shared public AI service.</p>
+  <p style="margin:14px 0 0;font-size:18px">Starts with <strong>no API keys</strong>. With a key, her voice and words go to Sarvam's hosted API (demo only). Production never sends health speech to a shared public AI service.</p>
   <div class="foot"><span>Dependencies</span><span>4</span></div>
 </section>
 
@@ -137,7 +137,7 @@
     <tr><td><strong>Understanding her</strong></td><td>Listed phrases, including one-letter mishearings.</td><td>Free wording too: each complaint once, with its place and duration.</td><td>Privately hosted model.</td></tr>
     <tr><td><strong>Summaries</strong></td><td>Written by the app from templates.</td><td>Still written by the app: model-written text invented facts in our testing.</td><td>Model wording only after clinical evaluation.</td></tr>
     <tr><td><strong>Follow-up</strong></td><td>One question: the two most useful gaps.</td><td>Same.</td><td>Chosen from what she said.</td></tr>
-    <tr><td><strong>Listening and voice</strong></td><td>Browser speech: Chrome or Edge, audio goes to Google.</td><td>Same.</td><td>Sarvam or AI4Bharat speech, hosted privately.</td></tr>
+    <tr><td><strong>Listening and voice</strong></td><td>Browser speech: Chrome or Edge, audio goes to Google.</td><td>Sarvam listens and speaks; audio goes to Sarvam and Google.</td><td>Sarvam or AI4Bharat speech, hosted privately.</td></tr>
     <tr><td><strong>Another voice</strong></td><td>Pitch and loudness. Similar voices and talking over her are mostly missed.</td><td>Same.</td><td>Speaker-recognition model; overlap stays hard.</td></tr>
     <tr><td><strong>Clinical checks</strong></td><td>Phrase list and question bank not validated.</td><td>Model findings not validated either.</td><td>Clinician and native-speaker review.</td></tr>
   </table>
