@@ -260,6 +260,15 @@ const SINCE_YESTERDAY = ['kal se', 'कल से', 'yesterday'];
 /** "Two months ago" about her last period is not how long the problem has lasted. */
 const LAST_PERIOD = ['pichli baar mahina', 'pichla mahina', 'pichhla mahina', 'last period', 'mahina aaya tha', 'pehle aaya', 'पिछली बार महीना', 'पिछला महीना', 'महीना आया था', 'पहले आया'];
 
+/** "mahine bhar se": a whole month. Not "din bhar", which means all day. */
+const WHOLE_RE = new RegExp(
+  `(?:^| )(${[...UNIT_MAP.keys()]
+    .filter((w) => UNIT_MAP.get(w) !== 'day')
+    .sort((a, b) => b.length - a.length)
+    .map(escape)
+    .join('|')}) (?:${[n('bhar'), n('भर')].map(escape).join('|')}) (?:${[n('se'), n('से')].map(escape).join('|')})(?= |$)`,
+);
+
 function findDuration(clause: string): { duration?: Duration; rest: string } {
   let rest = clause;
   let found: Duration | undefined;
@@ -272,6 +281,8 @@ function findDuration(clause: string): { duration?: Duration; rest: string } {
     const unit = UNIT_MAP.get(m[2]);
     if (unit) found = { n: num, unit };
   }
+  const whole = found ? undefined : UNIT_MAP.get(clause.match(WHOLE_RE)?.[1] ?? '');
+  if (whole) found = { n: '1', unit: whole };
   if (!found && hasAny(clause, SINCE_YESTERDAY)) found = { n: 'yesterday', unit: 'day' };
   return { duration: found, rest };
 }
@@ -564,13 +575,6 @@ export function isYes(text: string): boolean {
   const t = normalise(text);
   if (startsWithAny(t, NO)) return false;
   return startsWithAny(t, YES);
-}
-
-/** A greeting in the room means someone has walked in or is near her. Matched anywhere in what is heard. */
-const VISITOR = ['namaste', 'namaskar', 'namaskaram', 'pranam', 'adaab', 'नमस्ते', 'नमस्कार', 'प्रणाम', 'आदाब', 'வணக்கம்', 'নমস্কার', 'নমস্তে'];
-
-export function hasVisitorWord(text: string): boolean {
-  return hasWord(normalise(text), VISITOR);
 }
 
 /** True when a negating word appears anywhere in what was said. */

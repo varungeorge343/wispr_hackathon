@@ -234,26 +234,10 @@ describe('machine', () => {
   const quiet: Event = { type: 'silence', seconds: 4 };
   const opened = () => run(initialState('hi', 'a'), START).state;
 
-  it('pauses when someone is greeted, and keeps none of those words', () => {
-    for (const text of ['namaste', 'अरे नमस्ते आंटी जी आप कब आईं', 'accha namaskar bhaiya', 'வணக்கம்']) {
-      const before = run(opened(), [heard(SUNITA)]).state;
-      const r = step(before, heard(text));
-      expect(r.state.paused, text).toBe(true);
-      expect(r.effects).toEqual([{ type: 'stop' }]);
-      expect(r.state.data.utterances).toEqual(before.data.utterances);
-    }
-  });
-
-  it('never sends on a greeting at the read-back', () => {
-    const readback = run(opened(), [heard(SUNITA), heard('bas'), heard('bas'), heard('bas')]).state;
-    const r = step(readback, heard('haan namaste'));
-    expect(r.state.paused).toBe(true);
-    expect(r.effects.some((e) => e.type === 'approve')).toBe(false);
-  });
-
-  it('lets her greet the app back at the start', () => {
-    const greeting = run(initialState('hi', 'a'), [START[0], START[1]]).state;
-    expect(step(greeting, heard('namaste')).state.paused).toBe(false);
+  it('does not pause on a greeting: only a different voice or her own tap does', () => {
+    const before = run(opened(), [heard(SUNITA)]).state;
+    expect(step(before, heard('namaste')).state.paused).toBe(false);
+    expect(step(before, { type: 'secondVoice' }).state.paused).toBe(true);
   });
 
   it('stays silent through pauses in the open answer', () => {

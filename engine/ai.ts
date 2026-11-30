@@ -26,9 +26,16 @@ const NEGATIVE = /^(no|none|not|never|denies)\b/i;
 const LENGTH_OF_TIME = /\b(day|week|month|year)s?\b/i;
 /** Better or worse can only be read from words that speak of change. */
 const CHANGE = ['badh', 'zyada', 'jyada', 'kam', 'ghat', 'bigad', 'sudhar', 'theek ho', 'waisa', 'vaisa', 'same', 'utna', 'worse', 'better', 'बढ़', 'ज़्यादा', 'कम', 'घट', 'बिगड़', 'वैसा', 'उतना'];
+/** Words that speak of a length of time, including ones the rules cannot turn into a number. */
+const TIME = ['din', 'hafta', 'hafte', 'mahina', 'mahine', 'saal', 'baras', 'week', 'month', 'year', 'since', 'दिन', 'हफ्त', 'हफ़्त', 'महीन', 'साल'];
+const ENDS_SINCE = /(^| )(se|से)$/;
+const FEVER = ['bukhar', 'fever', 'बुखार', 'ताप', 'காய்ச்சல்', 'জ্বর'];
+const DIZZY = ['chakkar', 'behosh', 'dizz', 'faint', 'चक्कर', 'बेहोश'];
+const URINE = ['peshab', 'pesab', 'urine', 'पेशाब', 'मूत्र', 'लघवी'];
+const LUMP = ['ganth', 'lump', 'sujan', 'गांठ', 'सूजन'];
 const PAIN = ['dard', 'dukh', 'pain', 'marod', 'chubh', 'दर्द', 'दुख', 'पेन', 'मरोड़', 'चुभ', 'வலி', 'ব্যথা'];
 /** Topics that count only when her words are about them. */
-const MUST_MENTION: Record<string, string[]> = { C5: CHANGE, P1: PAIN, P2: PAIN };
+const MUST_MENTION: Record<string, string[]> = { C5: CHANGE, P1: PAIN, P2: PAIN, F1: FEVER, F2: DIZZY, U1: URINE, U2: URINE, L1: LUMP, L2: LUMP };
 /** Topics whose answer may be a length of time. */
 const ABOUT_TIME = ['F1', 'B2', 'C7', 'B7', 'B8'];
 /** Items the doctor reads as one of a few set answers. */
@@ -93,10 +100,11 @@ export function cleanAiResult(raw: unknown, said: string[]): AiResult {
     if (placed) Object.assign(symptom, { location, location_said: placed });
 
     const since = own(s.since_quote);
-    // Read from her whole clause, so "two months ago" about her last period does not count.
-    if (since && extract(since).duration) {
-      const inClause = clausesOf(since).map((c) => extract(c.orig, ['discharge']).duration).find(Boolean);
-      if (inClause) symptom.since = extract(since).duration;
+    if (since && (hasAny(normalise(since), TIME) || ENDS_SINCE.test(normalise(since)))) {
+      symptom.since_said = since;
+      const length = extract(since).duration;
+      // Checked against her whole clause, so "two months ago" about her last period does not count.
+      if (length && clausesOf(since).some((c) => extract(c.orig, ['discharge']).duration)) symptom.since = length;
     }
 
     // From the words the model points to, or from those naming the complaint: "bahut dard".
@@ -119,6 +127,8 @@ export function cleanAiResult(raw: unknown, said: string[]): AiResult {
     // Words that only name a complaint answer no further topic: reading them again would repeat it.
     const asked = ` ${normalise(quote)} `;
     if (out.symptoms.some((x) => ` ${normalise(x.quote)} `.includes(asked) || x.clinical_term.toLowerCase() === answer!.toLowerCase())) continue;
+    // Nor do her words for how long one has lasted.
+    if (out.symptoms.some((x) => x.since_said && ` ${normalise(x.since_said)} `.includes(asked))) continue;
     if (CHOICES[id]) answer = CHOICES[id].find((c) => c.toLowerCase() === answer!.toLowerCase());
     // "No" is a clinical finding: only when her own words say no.
     if (!answer || (NEGATIVE.test(answer) && !hasNegation(quote))) continue;

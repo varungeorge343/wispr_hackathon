@@ -28,7 +28,7 @@ Use Chrome or Edge for voice. Everything works without a mic through the **typed
 4. At the read-back type `nahi`, then `do mahine, teen hafte nahi` (corrects the duration), then `haan`.
 5. **Doctor** tab: badge "Intake ready, unlocks 4:20". **Demo panel**: clock 4:21. **Doctor**: open Sunita's brief, then End consultation. `GET /api/doctor/brief/apt-sunita` now returns 404.
 
-The same flow is listed on screen in the demo aids (`FLOW` in `PatientView.tsx`); change both together. Shortcut: "Send sample brief" posts `shared/mockBrief.json`. Voice commands: `ruko`, `dobara`, `band karo`; a greeting such as `namaste` pauses.
+The same flow is listed on screen in the demo aids (`FLOW` in `PatientView.tsx`); change both together. Shortcut: "Send sample brief" posts `shared/mockBrief.json`. Voice commands: `ruko`, `dobara`, `band karo`; a clearly different voice pauses.
 
 After an answer the app waits for quiet (or `bas`) before moving on, so a headless run must wait or type `bas`.
 
@@ -68,7 +68,7 @@ Tests: `engine/engine.test.ts`, `engine/mockBrief.test.ts`, `server/store.test.t
 - **Doctor brief** has three zones (headline, "Her words → clinical meaning" with "Confirm and ask", history table), then Copy note, Helpful? and End consultation. Items she removed are shown only as "Not asked".
 - **The doctor reads English only.** Never put her own words into `summary_en` or coverage answers; say "not understood: ask her".
 - **Consent safety:** the greeting, urgent line, consent question and closing lines cannot be interrupted, and a "haan" spoken over the summary must not send.
-- **Build only what is in the plan's scope table** (`context/build_plan.md` §2) or what the owner asked for since. The owner has since replaced its "one invitation" with one follow-up, and added interrupting and the greeting pause.
+- **Build only what is in the plan's scope table** (`context/build_plan.md` §2) or what the owner asked for since. The owner has since replaced its "one invitation" with one follow-up, and added interrupting. A pause on greeting words was added, then removed at the owner's request.
 - Hindi lines in `engine/script.json` are written in Devanagari so the voice reads them correctly. Glossary, red flags and commands need both Devanagari and romanised spellings.
 
 ## Design

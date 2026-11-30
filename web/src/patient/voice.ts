@@ -1,7 +1,7 @@
 // Dev A: speech recognition, speech output, waveform, second-voice detection.
 // Uses the browser's Web Speech API (Chrome and Edge). No audio is recorded or stored:
 // the mic feeds only the waveform, a loudness/pitch check and the browser's recogniser.
-import { type Lang, hasVisitorWord } from '../../../engine/extract';
+import { type Lang } from '../../../engine/extract';
 import { isHerSpeech, stripEcho } from './echo';
 import { type Reading, SpeakerCheck, detectPitch } from './speakerCheck';
 
@@ -76,7 +76,6 @@ export class VoiceIO {
   private speaker = new SpeakerCheck(); // second-voice check (v4 section 8)
   private noiseFloor = 0.004;
   autoPause = true;
-  watchVisitor = true; // off at the greeting, where she may greet the app back
   private cueUntil = 0;
 
   constructor(private events: VoiceEvents) {}
@@ -253,7 +252,7 @@ export class VoiceIO {
     if (this.monitoring) {
       let heard = '';
       for (let i = e.resultIndex; i < e.results.length; i++) heard += ` ${e.results[i][0].transcript}`;
-      if (!isHerSpeech(heard, this.spoken) && !hasVisitorWord(heard)) return; // the app hearing itself
+      if (!isHerSpeech(heard, this.spoken)) return; // the app hearing itself
       this.stopSpeaking();
       this.monitoring = false;
       this.listening = true;
@@ -271,9 +270,6 @@ export class VoiceIO {
     }
     this.lastResultAt = Date.now();
     this.events.onActivity();
-    // A visitor's greeting acts at once: a family member who keeps talking would never leave a pause.
-    const sofar = [...this.finals, this.interim].join(' ');
-    if (this.watchVisitor && hasVisitorWord(sofar)) this.emit(sofar);
   }
 
   private emit(heard: string) {

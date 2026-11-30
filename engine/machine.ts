@@ -2,7 +2,7 @@
 // The UI feeds events in and carries out the effects (speak, listen, call the server).
 // It speaks only pre-written lines from script.json, plus the summary built from her words.
 import type { AiResult, BriefInput, IntakeStatus } from '../shared/types';
-import { type Group, type Lang, hasAny, hasVisitorWord, isNo, isYes, normalise, wordCount } from './extract';
+import { type Group, type Lang, hasAny, isNo, isYes, normalise, wordCount } from './extract';
 import { detectLanguage } from './detectLang';
 import { buildFollowUp } from './invitation';
 import script from './script.json';
@@ -319,9 +319,6 @@ export function step(s: MachineState, ev: Event): Step {
   const text = ev.text.trim();
   if (!text) return { state: s, effects: [] };
   if (['idle', 'checking', 'waitAlone', 'sending', 'withdrawing', 'summarising'].includes(s.phase)) return { state: s, effects: [] };
-
-  // Someone has come in: pause and keep none of these words. At the greeting she may be greeting the app back.
-  if (s.phase !== 'greeting' && hasVisitorWord(text)) return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
 
   const cmd = command(text);
   if (cmd === 'quit') return end(s, 'discarded', 'discarded');

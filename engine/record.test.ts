@@ -131,8 +131,59 @@ describe('with the record from the model', () => {
     expect(b.summary_en).toBe('For 3 days: abdominal pain (severe) and vaginal discharge. Discharge is white.');
   });
 
+  it('never reports a fever, or another topic, from how long a different complaint has lasted', () => {
+    const said = ['teen hafte se safed paani aa raha hai'];
+    const symptoms = [symptom('vaginal discharge', 'safed paani', { since_quote: 'teen hafte se' })];
+    const answer = { answer: '3 weeks', quote: 'teen hafte se' };
+    expect(cleanAiResult({ symptoms, slots: { F1: answer, B7: answer } }, said).slots).toEqual({});
+    expect(cleanAiResult({ slots: { F1: answer } }, said).slots).toEqual({});
+    expect(Object.keys(cleanAiResult({ slots: { F1: { answer: '3 days', quote: 'teen din se bukhar' } } }, ['teen din se bukhar hai']).slots)).toEqual(['F1']);
+  });
+
+  it('does not take "at night" as how long', () => {
+    const said = ['teen hafte se safed paani hai, aur raat ko neend nahi aati'];
+    const reply = { symptoms: [symptom('insomnia', 'neend nahi aati', { since_quote: 'raat ko' })] };
+    expect(cleanAiResult(reply, said).symptoms[0].since_said).toBeUndefined();
+  });
+
   it('keeps a symptom the model left out', () => {
     const b = buildBrief({ ...intake, ai: cleanAiResult({ symptoms: [REPLY.symptoms[0]] }, SAID) }, 'a');
     expect(b.summary_en).toContain('vaginal discharge');
+  });
+});
+
+describe('two lengths of time', () => {
+  const said = ['महीने भर से सर भारी भारी रहता है और तीन दिन से उल्टी जैसा लगता है'];
+  const heard = { ...emptyIntake('hi'), utterances: said };
+  const reply = (headacheSince: string, words = said) =>
+    cleanAiResult(
+      { symptoms: [symptom('headache', 'सर भारी भारी रहता है', { since_quote: headacheSince }), symptom('nausea or vomiting', 'उल्टी जैसा', { since_quote: 'तीन दिन से' })] },
+      words,
+    );
+
+  it('reads "a whole month" or "a whole week", but not "all day"', () => {
+    expect(extract('महीने भर से सर भारी है').duration).toEqual({ n: '1', unit: 'month' });
+    expect(extract('hafte bhar se dard hai').duration).toEqual({ n: '1', unit: 'week' });
+    expect(extract('din bhar dard rehta hai').duration).toBeUndefined();
+  });
+
+  it('gives each complaint its own, and says no complaint twice', () => {
+    const b = buildBrief({ ...heard, ai: reply('महीने भर से') }, 'a');
+    expect(b.summary_en).toBe('Nausea or vomiting (3 days) and headache (1 month) (AI).');
+    expect(b.summary_patient).toContain('आपने कहा: महीने भर से सर भारी भारी रहता है');
+    expect(row(b, 'C2')?.answer).toBe('Nausea or vomiting: 3 days; headache: 1 month (AI)');
+  });
+
+  it('never lends a length of time to a complaint whose own words the rules cannot read', () => {
+    const words = ['pichli diwali se सर भारी भारी रहता है और तीन दिन से उल्टी जैसा लगता है'];
+    const b = buildBrief({ ...heard, utterances: words, ai: reply('pichli diwali se', words) }, 'a');
+    expect(b.summary_en).toBe('Nausea or vomiting (3 days) and headache (AI).');
+    expect(b.summary_patient).toContain('pichli diwali se सर भारी भारी रहता है');
+  });
+
+  it('does not add "Also" for the only complaint, which the first sentence already names', () => {
+    const b = buildBrief({ ...emptyIntake('hi'), utterances: ['तीन दिन से उल्टी जैसा लगता है'] }, 'a');
+    expect(b.summary_en).toBe('For 3 days: nausea or vomiting.');
+    expect(b.summary_patient.match(/उल्टी/g)).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type Lang, hasVisitorWord } from '../../../engine/extract';
+import { type Lang } from '../../../engine/extract';
 import { type Effect, type Event, type MachineState, initialState, step } from '../../../engine/machine';
 import { durationEn } from '../../../engine/summary';
 import mockBrief from '../../../shared/mockBrief.json';
@@ -239,10 +239,6 @@ export default function PatientView() {
     return pending;
   };
 
-  const noteVisitor = (text: string) => {
-    if (machine.current.paused && hasVisitorWord(text)) caption({ who: 'note', text: 'Heard a greeting: someone may have come in. Paused.' });
-  };
-
   const perform = async (e: Effect, token: number) => {
     const v = voice.current!;
     const l = machine.current.lang;
@@ -255,7 +251,6 @@ export default function PatientView() {
         break;
       case 'listen':
         if (token !== runToken.current) return;
-        v.watchVisitor = machine.current.phase !== 'greeting';
         // A cue when the turn passes to her, not after every pause.
         if (modeRef.current === 'speaking') cue('listening');
         v.listen(l);
@@ -340,7 +335,6 @@ export default function PatientView() {
         caption({ who: 'her', text });
         silence.current.sec = 0;
         dispatch({ type: 'utterance', text, interrupted });
-        noteVisitor(text);
       },
       onBargeIn: () => {
         const pending = interrupt();
@@ -552,7 +546,6 @@ export default function PatientView() {
     caption({ who: 'her', text });
     silence.current.sec = 0;
     dispatch({ type: 'utterance', text, interrupted });
-    noteVisitor(text);
   };
 
   const buttonLabel =
@@ -669,7 +662,7 @@ export default function PatientView() {
             Type or say each line when the app has asked. After an answer, type <code>bas</code> (&ldquo;that&rsquo;s all&rdquo;) or stay quiet for a few seconds.
           </p>
           <p className="aids__hint">
-            Any time: <code>dobara</code> repeats, <code>ruko</code> pauses, <code>namaste</code> pauses because someone has come in, <code>band&nbsp;karo</code> discards everything. At &ldquo;anything more?&rdquo;, <code>soch leti hoon</code> asks it to wait.
+            Any time: <code>dobara</code> repeats, <code>ruko</code> pauses, <code>band&nbsp;karo</code> discards everything. At &ldquo;anything more?&rdquo;, <code>soch leti hoon</code> asks it to wait.
           </p>
         </div>
       </aside>

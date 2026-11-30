@@ -116,7 +116,9 @@ function recordOf(ai: AiResult | undefined, terms: GlossaryEntry[]): Symptom[] {
 /** Whether length of time and how bad differ between complaints, so each must be said on its own. */
 function perSymptom(symptoms: Symptom[]) {
   const times = new Set(symptoms.flatMap((x) => (x.model?.since ? [durationEn(x.model.since)] : [])));
-  return { time: times.size > 1, bad: symptoms.length > 1 && symptoms.some((x) => x.model?.severity) };
+  // One with words of its own that the rules cannot read must not be given another's length of time.
+  const unread = symptoms.some((x) => x.model?.since_said && !x.model.since);
+  return { time: times.size > 1 || (unread && times.size > 0), bad: symptoms.length > 1 && symptoms.some((x) => x.model?.severity) };
 }
 
 function sayOf(entry: GlossaryEntry, lang: Lang): string {
@@ -169,9 +171,11 @@ export function derive(data: IntakeData): Derived {
   // Slots filled by glossary terms.
   const fillers = new Map<string, GlossaryEntry[]>();
   for (const t of terms) for (const id of t.fills ?? []) fillers.set(id, [...(fillers.get(id) ?? []), t]);
+  const hasChief = terms.some((t) => t.chief);
   for (const [id, entries] of fillers) {
     if (slots[id]?.status === 'covered' && !['D4', 'C9', 'U1', 'U2', 'F2'].includes(id)) continue;
-    const nonChief = entries.filter((e) => !e.chief);
+    // With no chief complaint the first sentence already names these: no "Also" for them.
+    const nonChief = hasChief ? entries.filter((e) => !e.chief) : [];
     const says = nonChief.map((e) => sayOf(e, data.lang));
     const custom = HEALTH_FILLS_SAY[id];
     slots[id] = {
@@ -339,9 +343,14 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
   /** Her words already name the place, so they replace the phrase list's wording. */
   const inHerWords = (x: Symptom) => addsPlace(x) && x.model?.location_said !== undefined && normalise(x.model.quote).includes(normalise(x.model.location_said));
   const known = d.symptoms.flatMap((x) => (x.entry ? [{ ...x, said: inHerWords(x) && x.model ? x.model.quote : sayIn(x.entry) }] : []));
-  // Complaints the list lacks are read back in her own words.
+  // Complaints the list lacks are read back in her own words, with hers for how long when they differ.
   const added = d.symptoms.flatMap((x) => (!x.entry && x.model ? [{ ...x, said: x.model.quote }] : []));
-  const addedQuote = added.length ? tpl.quoted.replace('{text}', added.map((x) => `${timeOf(x)}${quoteOf(x.said, d, lang)}`).join(', ')) : '';
+  const withTime = (x: Symptom & { said: string }) => {
+    if (!per.time) return quoteOf(x.said, d, lang);
+    const since = x.model?.since_said;
+    return since && !normalise(x.said).includes(normalise(since)) ? `${since} ${x.said}` : x.said;
+  };
+  const addedQuote = added.length ? tpl.quoted.replace('{text}', added.map(withTime).join(', ')) : '';
   const parts: string[] = [];
   const dur = d.duration && !per.time ? durationSay(d.duration, lang) : '';
   if (known.length) {
