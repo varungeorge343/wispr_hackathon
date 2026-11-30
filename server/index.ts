@@ -1,9 +1,14 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express, { type ErrorRequestHandler } from 'express';
+import aiRouter from './routes/ai';
 import demoRouter from './routes/demo';
 import doctorRouter from './routes/doctor';
 import intakeRouter from './routes/intake';
+
+// Optional .env for running without Docker (Compose passes the same values itself). No file, no keys needed.
+const envFile = fileURLToPath(new URL('../.env', import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -13,6 +18,7 @@ app.use(express.json());
 app.use('/api/intake', intakeRouter);
 app.use('/api/doctor', doctorRouter);
 app.use('/api/demo', demoRouter);
+app.use('/api/ai', aiRouter);
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'not found' });
 });

@@ -85,9 +85,9 @@
     <div class="card">
       <h3>Doctor</h3>
       <ul>
-        <li><strong>One English history table:</strong> the problem in a sentence, then since when, how bad, and the rest.</li>
-        <li>"neeche safed paani" is shown as <em>vaginal discharge</em>. Uncertain matches are marked <strong>Confirm</strong>.</li>
-        <li>Each row: Covered / Patient did not share / Not asked. What was not understood says "ask her"; nothing is guessed.</li>
+        <li><strong>A 15-second brief:</strong> the problem, since when, how bad and course at the top.</li>
+        <li>"neeche safed paani" → <em>vaginal discharge</em>, beside what to confirm and what to ask.</li>
+        <li>Full history below: Covered / Patient did not share / Not asked. One tap copies a note for the record.</li>
         <li>Unlocks 10 minutes before the slot (or when the previous patient finishes). End consultation deletes it.</li>
       </ul>
     </div>
@@ -122,26 +122,26 @@
     <tr><th>Layer</th><th>Prototype (today)</th><th>Production</th><th>If it gets costly or stops</th></tr>
     <tr><td>Listening</td><td>Browser Web Speech API (Chrome, Edge)</td><td>Plan A: private Sarvam Saaras. Plan B: self-hosted AI4Bharat IndicConformer (MIT)</td><td>Switch to plan B; open weights, runs on our own GPUs. Typed input always works.</td></tr>
     <tr><td>Speaking</td><td>Browser speech synthesis, female voice, 1x</td><td>Sarvam Bulbul, or AI4Bharat Indic Parler-TTS (Apache 2.0)</td><td>Open model; nearest-language fallback (Maithili → Hindi).</td></tr>
-    <tr><td>Understanding</td><td>Rules only: question bank, phrase list, red-flag list. No model.</td><td>Private language model (e.g. Sarvam-M) for summaries, dictionary first</td><td>The rule engine keeps working; unknown phrases show as "ask her".</td></tr>
+    <tr><td>Understanding</td><td>Rules (phrase and red-flag lists). With an optional key, Sarvam-105B reads the whole conversation.</td><td>Privately hosted language model, dictionary first</td><td>Falls back to the rules automatically; unknown phrases show as "ask her".</td></tr>
     <tr><td>Hosting</td><td>One Docker container, in-memory, no keys</td><td>Closed cloud in India, encrypted at rest, no logging of content</td><td>Small footprint; briefs live for hours, not years.</td></tr>
   </table>
-  <p style="margin:14px 0 0;font-size:18px">The prototype starts with <strong>no API keys</strong>. Production never sends health speech to a shared public AI service.</p>
+  <p style="margin:14px 0 0;font-size:18px">Starts with <strong>no API keys</strong>. With a key, her words go to Sarvam's hosted API (demo only). Production never sends health speech to a shared public AI service.</p>
   <div class="foot"><span>Dependencies</span><span>4</span></div>
 </section>
 
 <section class="slide">
   <p class="kicker">3 · Prototype limits</p>
-  <h2>What is limited today, and what an API key or cloud model would improve</h2>
+  <h2>What works without a key, what a key adds, and what is still limited</h2>
   <table>
-    <tr><th>Feature</th><th>Limit in this prototype (no API key)</th><th>With an API key or a cloud-hosted model</th></tr>
-    <tr><td><strong>Understanding her</strong></td><td>Only listed phrases are understood. Other wording reaches the doctor as "ask her".</td><td>A language model would understand her own wording.</td></tr>
-    <tr><td><strong>Doctor's brief</strong></td><td>English built from fixed templates and a phrase list.</td><td>Natural English summaries of everything she said.</td></tr>
-    <tr><td><strong>Follow-up</strong></td><td>One question, from a fixed list, about associated symptoms only.</td><td>Follow-ups chosen from what she actually said, across all topics.</td></tr>
-    <tr><td><strong>Corrections</strong></td><td>Removals and listed phrases work; other rewording may be missed.</td><td>She could correct the summary in any words.</td></tr>
-    <tr><td><strong>Listening and voice</strong></td><td>Browser speech: Chrome or Edge only, audio goes to Google, language set by location.</td><td>Indian-language speech models for better accuracy and language detection.</td></tr>
-    <tr><td><strong>Another voice in the room</strong></td><td>Compares pitch and loudness. Similar voices and talking over her are mostly missed.</td><td>A speaker-recognition model would tell voices apart better; overlap stays hard.</td></tr>
+    <tr><th>Feature</th><th>No key (what runs by default)</th><th>With a Sarvam key (demo)</th><th>Production</th></tr>
+    <tr><td><strong>Understanding her</strong></td><td>Listed phrases, including one-letter mishearings.</td><td>Free wording too: each complaint once, with its place and duration.</td><td>Privately hosted model.</td></tr>
+    <tr><td><strong>Summaries</strong></td><td>Written by the app from templates.</td><td>Still written by the app: model-written text invented facts in our testing.</td><td>Model wording only after clinical evaluation.</td></tr>
+    <tr><td><strong>Follow-up</strong></td><td>One question: the two most useful gaps.</td><td>Same.</td><td>Chosen from what she said.</td></tr>
+    <tr><td><strong>Listening and voice</strong></td><td>Browser speech: Chrome or Edge, audio goes to Google.</td><td>Same.</td><td>Sarvam or AI4Bharat speech, hosted privately.</td></tr>
+    <tr><td><strong>Another voice</strong></td><td>Pitch, loudness and greeting words. Similar voices and talking over her are mostly missed.</td><td>Same.</td><td>Speaker-recognition model; overlap stays hard.</td></tr>
+    <tr><td><strong>Clinical checks</strong></td><td>Phrase list and question bank not validated.</td><td>Model findings not validated either.</td><td>Clinician and native-speaker review.</td></tr>
   </table>
-  <p style="margin:18px 0 0;font-size:20px">A key or hosted model would make the demo noticeably stronger. In production these models run in a <strong>private deployment</strong>.</p>
+  <p style="margin:8px 0 0;font-size:19px">The key makes the demo understand more. It does not yet make the understanding clinically reliable.</p>
   <div class="foot"><span>Dependencies</span><span>5</span></div>
 </section>
 

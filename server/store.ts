@@ -1,7 +1,8 @@
 // Dev B: in-memory store, demo clock, unlock and deletion rules (v4 section 5).
 // Seed data is in shared/seed.ts. Nothing here is written to disk, and nothing logs content.
 import { APPOINTMENTS, INITIAL_DEMO_STATE, type SeedAppointment } from '../shared/seed';
-import type { BriefInput, DemoState, DoctorBrief, IntakeStatus, LocationState, ScheduleRow } from '../shared/types';
+import type { BriefInput, DemoState, DoctorBrief, IntakeStatus, LocationState, OpsMetrics, ScheduleRow } from '../shared/types';
+import { GLOSSARY } from '../engine/extract';
 
 type AptStatus = ScheduleRow['status'];
 const MIN = 60_000;
@@ -43,6 +44,9 @@ export function createStore() {
   let briefs = new Map<string, StoredBrief>();
   let audit: AuditEntry[] = [];
   const unlockLogged = new Set<string>();
+  // Counts for the operations view. No content: only our own listed phrases, and a yes/no per brief.
+  const helpful = new Map<string, boolean>();
+  const phrases = new Map<string, { clinical_term: string; seen: Set<string> }>();
 
   function reset() {
     now = Date.parse(INITIAL_DEMO_STATE.now);
@@ -51,6 +55,8 @@ export function createStore() {
     briefs = new Map();
     audit = [];
     unlockLogged.clear();
+    helpful.clear();
+    phrases.clear();
   }
   reset();
 
@@ -117,6 +123,36 @@ export function createStore() {
     reset,
     audit: () => audit.slice(),
 
+    ops(): OpsMetrics {
+      sweep();
+      const ids = (event: AuditEntry['event']) => new Set(audit.filter((e) => e.event === event).map((e) => e.appointment_id));
+      const count = (event: AuditEntry['event']) => audit.filter((e) => e.event === event).length;
+      const opened = ids('opened');
+      const unlocked = new Set([...ids('unlocked'), ...opened]);
+      return {
+        booked: appointments.size,
+        created: count('created'),
+        opened: opened.size,
+        deleted: count('deleted'),
+        withdrawn: count('withdrawn'),
+        open_rate_pct: unlocked.size ? Math.round((opened.size / unlocked.size) * 100) : null,
+        helpful_yes: [...helpful.values()].filter(Boolean).length,
+        helpful_total: helpful.size,
+        audit: audit.slice(-50),
+        phrase_queue: [...phrases.entries()].map(([phrase, v]) => ({ phrase, clinical_term: v.clinical_term, count: v.seen.size })).sort((x, y) => y.count - x.count),
+      };
+    },
+
+    feedback(body: unknown): Result<{ ok: true } | { error: string }> {
+      const a = appointmentFrom(body);
+      const value = (body as { helpful?: unknown })?.helpful;
+      if (!a) return { code: 404, body: { error: 'no such appointment' } };
+      if (typeof value !== 'boolean') return { code: 400, body: { error: 'helpful must be true or false' } };
+      if (!audit.some((e) => e.appointment_id === a.appointment_id && e.event === 'opened')) return { code: 409, body: { error: 'brief not opened' } };
+      helpful.set(a.appointment_id, value);
+      return { code: 200, body: { ok: true } };
+    },
+
     demoState(): DemoState {
       return { now: toIST(now), location_state: location };
     },
@@ -148,6 +184,14 @@ export function createStore() {
       const existed = briefs.has(a.appointment_id);
       briefs.set(a.appointment_id, { input: sanitise(body), created_at: now, opened: false });
       log(a.appointment_id, existed ? 'updated' : 'created');
+      for (const t of body.terms) {
+        // Only a phrase from our own dictionary is kept, never words typed or modelled from her speech.
+        const entry = t.confidence === 'Low' && t.source === 'dictionary' ? GLOSSARY.find((g) => g.phrase === t.her_phrase) : undefined;
+        if (!entry) continue;
+        const kept = phrases.get(entry.phrase) ?? { clinical_term: entry.clinical_term, seen: new Set<string>() };
+        kept.seen.add(a.appointment_id);
+        phrases.set(entry.phrase, kept);
+      }
       sweep(); // a brief sent after unlock time is unlocked on arrival
       return { code: 200, body: intakeStatus(a.appointment_id) };
     },

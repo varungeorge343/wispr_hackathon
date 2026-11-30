@@ -24,4 +24,10 @@ router.post('/end', (req, res) => {
   res.status(r.code).json(r.body);
 });
 
+// One tap before ending: was the brief useful? A yes/no only.
+router.post('/feedback', (req, res) => {
+  const r = store.feedback(req.body);
+  res.status(r.code).json(r.body);
+});
+
 export default router;

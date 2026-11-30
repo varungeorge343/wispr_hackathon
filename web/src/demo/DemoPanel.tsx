@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { DemoState, LocationState, ScheduleRow } from '../../../shared/types';
+import type { AiCapabilities, DemoState, LocationState, OpsMetrics, ScheduleRow } from '../../../shared/types';
 import './demo.css';
 
 // Dev B: demo clock, location, cancel / no-show, reset (v4 section 13).
@@ -45,12 +45,16 @@ export default function DemoPanel() {
   const [rows, setRows] = useState<ScheduleRow[]>([]);
   const [custom, setCustom] = useState('16:20');
   const [msg, setMsg] = useState('');
+  const [ops, setOps] = useState<OpsMetrics | null>(null);
+  const [ai, setAi] = useState<AiCapabilities | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [d, s] = await Promise.all([fetch('/api/demo/state'), fetch('/api/doctor/schedule')]);
+      const [d, s, o, a] = await Promise.all([fetch('/api/demo/state'), fetch('/api/doctor/schedule'), fetch('/api/demo/ops'), fetch('/api/ai/capabilities')]);
       setState((await d.json()) as DemoState);
       setRows((await s.json()) as ScheduleRow[]);
+      setOps((await o.json()) as OpsMetrics);
+      setAi((await a.json()) as AiCapabilities);
     } catch {
       setMsg('Cannot reach the server.');
     }
@@ -166,6 +170,56 @@ export default function DemoPanel() {
           </table>
           <p className="muted">Cancelling or marking no-show deletes that appointment's brief at once.</p>
         </section>
+
+        {ops && (
+          <section className="card card--wide" aria-labelledby="audit-h">
+            <h2 id="audit-h">Privacy audit</h2>
+            <p className="guarantee">This app stores no audio and no transcript. The log below holds events and times, never anything she said.</p>
+            <p className="muted">
+              {ai?.mode === 'ai' ? `AI mode (${ai.model}): during an intake her words are sent to the model service to pick out the facts.` : 'Zero-key mode: no language model is called.'} Browser speech recognition sends audio to Google.
+            </p>
+            {ops.audit.length === 0 ? (
+              <p className="muted">No events yet. Send an intake to see them.</p>
+            ) : (
+              <ol className="audit">
+                {[...ops.audit].reverse().map((e, i) => (
+                  <li key={`${e.at}-${e.appointment_id}-${e.event}-${i}`}>
+                    <time>{label12(e.at.slice(11, 16))}</time>
+                    <span>{e.appointment_id}</span>
+                    <b>{e.event === 'deleted' ? 'hard deleted' : e.event}</b>
+                    <span className="audit__why">{e.reason ?? ''}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        )}
+
+        {ops && (
+          <section className="card card--wide" aria-labelledby="kpi-h">
+            <h2 id="kpi-h">Pilot numbers (this demo only)</h2>
+            <dl className="kpis">
+              <div><dt>Intakes sent</dt><dd>{ops.created}</dd></div>
+              <div><dt>Briefs opened</dt><dd>{ops.opened}</dd></div>
+              <div><dt>Doctor open rate</dt><dd>{ops.open_rate_pct === null ? '—' : `${ops.open_rate_pct}%`}</dd></div>
+              <div><dt>Deleted</dt><dd>{ops.deleted}</dd></div>
+              <div><dt>Withdrawn</dt><dd>{ops.withdrawn}</dd></div>
+              <div><dt>Rated helpful</dt><dd>{ops.helpful_total ? `${ops.helpful_yes} of ${ops.helpful_total}` : '—'}</dd></div>
+            </dl>
+            <h3 className="queue-h">Uncertain phrases to review for the dictionary</h3>
+            {ops.phrase_queue.length === 0 ? (
+              <p className="muted">None yet. Only phrases from our own list are counted, never her words.</p>
+            ) : (
+              <ul className="queue">
+                {ops.phrase_queue.map((p) => (
+                  <li key={p.phrase}>
+                    <b>{p.phrase}</b> → {p.clinical_term} <span className="muted">× {p.count}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         <section className="card" aria-labelledby="reset-h">
           <h2 id="reset-h">Reset</h2>

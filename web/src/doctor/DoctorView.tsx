@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DOCTOR } from '../../../shared/seed';
-import type { CoverageItem, DemoState, DoctorBrief, ScheduleRow } from '../../../shared/types';
+import type { CoverageItem, DemoState, DoctorBrief, ScheduleRow, Term } from '../../../shared/types';
+import { askNow, complaint, facts, soapNote } from './brief';
 import './doctor.css';
 
 // Dev B: schedule and brief (v4 sections 2.4, 6 and 16).
@@ -213,17 +214,43 @@ function BriefPanel({ view, rows, onEnd }: { view: BriefView; rows: ScheduleRow[
   }
   if (view.kind === 'gone') return <Quiet title={view.why} />;
 
-  const { brief } = view;
-  const row = rows.find((r) => r.appointment_id === view.id);
-  const name = row?.patient_name ?? 'Patient';
+  return <Brief key={view.id} id={view.id} brief={view.brief} name={rows.find((r) => r.appointment_id === view.id)?.patient_name ?? 'Patient'} onEnd={onEnd} />;
+}
+
+/** How many questions the "Ask now" panel shows before the doctor opens the rest. */
+const ASK_SHOWN = 5;
+const CONF_SIZE = { High: 'lg', Medium: 'md', Low: 'lg' } as const;
+
+/** Three zones: what it is (2 seconds), what to confirm and ask (5 seconds), the full history. */
+function Brief({ id, brief, name, onEnd }: { id: string; brief: DoctorBrief; name: string; onEnd: (id: string) => void }) {
+  const [allAsks, setAllAsks] = useState(false);
+  const [copied, setCopied] = useState('');
+  const [rated, setRated] = useState<boolean | null>(null);
   const confirm = brief.terms.filter((t) => t.confidence === 'Low');
-  // "What the problem is" carries the whole English summary of what she said.
-  const coverage = brief.coverage.map((c) => (c.item_id === 'C1' && c.status === 'covered' && brief.summary_en ? { ...c, answer: brief.summary_en } : c));
+  const asks = askNow(brief);
+  const shown = allAsks ? asks : asks.slice(0, ASK_SHOWN);
+  const line = facts(brief);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(soapNote(brief));
+      setCopied('Copied. Paste it into the record.');
+    } catch {
+      setCopied('Could not copy: the browser blocked the clipboard.');
+    }
+  };
+  const rate = async (helpful: boolean) => {
+    setRated(helpful);
+    await post('/api/doctor/feedback', { appointment_id: id, helpful }).catch(() => setRated(null));
+  };
 
   return (
     <article className="brief" aria-label={`Intake brief for ${name}`}>
       <div className="brief__meta">
         <p className="brief__banner">Patient-reported summary. Not a diagnosis.</p>
+        <p className="brief__lang">
+          {name} · Spoke {brief.language_spoken}
+        </p>
       </div>
       {brief.urgent_flag && (
         <p className="urgent" role="alert">
@@ -235,6 +262,62 @@ function BriefPanel({ view, rows, onEnd }: { view: BriefView; rows: ScheduleRow[
         </p>
       )}
 
+      <header className="zone1">
+        <h2 className="chief">{complaint(brief)}</h2>
+        {line.length > 0 && (
+          <ul className="facts" aria-label="Since when, how bad, course">
+            {line.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+        )}
+        <p className="summary">{brief.summary_en}</p>
+      </header>
+
+      <div className="panels">
+        <section className="panel" aria-labelledby="words-h">
+          <h3 id="words-h">Her words → clinical meaning</h3>
+          {brief.terms.length ? (
+            <ul className="terms">
+              {brief.terms.map((t) => (
+                <TermLine key={`${t.her_phrase}-${t.clinical_term}`} term={t} />
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">No phrase was matched. Ask her what brings her in.</p>
+          )}
+        </section>
+
+        <section className="panel panel--ask" aria-labelledby="ask-h">
+          <h3 id="ask-h">Confirm and ask</h3>
+          {confirm.length + asks.length === 0 ? (
+            <p className="muted">Nothing left. She covered every item that applies.</p>
+          ) : (
+            <ul className="ask">
+              {confirm.map((t) => (
+                <li key={`${t.her_phrase}-${t.clinical_term}`}>
+                  <Dot mark="confirm" size="sm" />
+                  <span>
+                    <span className="flag">Confirm</span> {t.clinical_term}
+                  </span>
+                </li>
+              ))}
+              {shown.map((c) => (
+                <li key={c.item_id}>
+                  <Dot mark="na" size="sm" />
+                  <span>{c.label_en}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {asks.length > ASK_SHOWN && (
+            <button type="button" className="link more" onClick={() => setAllAsks((v) => !v)}>
+              {allAsks ? 'Show fewer' : `Show ${asks.length - ASK_SHOWN} more`}
+            </button>
+          )}
+        </section>
+      </div>
+
       <section className="history" aria-labelledby="hist-h">
         <div className="history__head">
           <h3 id="hist-h">History</h3>
@@ -245,15 +328,50 @@ function BriefPanel({ view, rows, onEnd }: { view: BriefView; rows: ScheduleRow[
             <span><Dot mark="confirm" size="sm" /> Confirm</span>
           </p>
         </div>
-        <Checklist coverage={coverage} confirmProblem={confirm.length > 0} />
+        <Checklist coverage={brief.coverage} confirmProblem={confirm.length > 0} />
       </section>
 
       <footer className="brief__foot">
-        <button type="button" className="end" onClick={() => onEnd(view.id)}>
+        <div className="foot__copy">
+          <button type="button" className="ghost" onClick={copy}>
+            Copy note for record
+          </button>
+          <span className="muted" role="status">{copied || 'Deleted when you end the consultation.'}</span>
+        </div>
+        <div className="foot__rate" role="group" aria-label="Was this brief helpful?">
+          <span className="muted">{rated === null ? 'Helpful?' : 'Noted.'}</span>
+          <button type="button" className="ghost" aria-pressed={rated === true} onClick={() => rate(true)}>
+            Yes
+          </button>
+          <button type="button" className="ghost" aria-pressed={rated === false} onClick={() => rate(false)}>
+            Needs work
+          </button>
+        </div>
+        <button type="button" className="end" onClick={() => onEnd(id)}>
           End consultation
         </button>
       </footer>
     </article>
+  );
+}
+
+function TermLine({ term }: { term: Term }) {
+  const low = term.confidence === 'Low';
+  const same = term.her_phrase === term.clinical_term;
+  return (
+    <li className={`term${low ? ' term--low' : ''}`}>
+      <Dot mark={low ? 'confirm' : 'covered'} size={CONF_SIZE[term.confidence]} label={`${term.confidence} confidence`} />
+      <span>
+        {!same && (
+          <>
+            <span className="term__phrase">{term.her_phrase}</span>
+            <span className="term__arrow" aria-hidden="true"> → </span>
+          </>
+        )}
+        {term.clinical_term} <span className="term__conf">({term.confidence}{term.source === 'model' ? ', AI' : ''})</span>
+        {low && <span className="flag">Confirm</span>}
+      </span>
+    </li>
   );
 }
 

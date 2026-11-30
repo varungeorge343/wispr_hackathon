@@ -3,7 +3,7 @@
 Order: problem, patient flow, doctor view, privacy and deletion. Must show: the app waiting through a pause, the one follow-up skipping what she already said, a privacy pause, a spoken correction, and End consultation deleting the brief.
 
 **Setup before recording**
-- Chrome, `docker compose up --build`, http://localhost:3000. Press Ctrl+Shift+R, then Demo panel → **Reset demo**.
+- Put your key in `.env` for AI mode, then Chrome, `docker compose up --build`, http://localhost:3000. Press Ctrl+Shift+R, then Demo panel → **Reset demo**. The demo aids must say "AI: On".
 - Two windows side by side: left `#patient`, right `#doctor`. Captions on (they show the English gloss for viewers).
 - Speak the patient lines yourself, or type them in the typed-input box if the room is noisy. Record system audio so the app's voice is heard.
 - Wear no headphones if you want to show that it works on speakers. If it cuts itself off, untick **Let her interrupt**.
@@ -14,16 +14,16 @@ Order: problem, patient flow, doctor view, privacy and deletion. Must show: the 
 |---|---|---|---|
 | 0:00–0:18 | Title card, then patient phone | "One in four Indian women can't read a form. Half would rather tell a relative than a doctor about a gynaecological symptom. In a 3-minute OPD, she stays silent and the doctor starts cold." | — |
 | 0:18–0:28 | Patient phone | "So the intake is voice only: a waveform and one button. No words on screen. It sits inside the hospital app, on her booked appointment." | Tap the button. Greeting plays. |
-| 0:28–0:50 | Patient | "It checks she's alone, then lets her talk at her own pace. A pause is fine; it waits." | Say `haan`. Then `teen hafte se neeche safed paani aa raha hai`, pause 3 seconds, `bahut khujli bhi hai`, then `bas`. |
-| 0:50–1:10 | Patient, captions | "Then one short follow-up, not an interview. She already said how long and how bad, so it asks only about colour and smell, and she can skip it." | Let the question play; point at the caption. Say `ab paani peela sa ho gaya hai, badboo nahi hai`, then `bas`. |
-| 1:10–1:28 | Patient | "If someone walks in, a greeting or a different voice pauses it at once, and keeps none of their words." | At "Anything more?", have a second person say `namaste`. Show the pause. Tap to resume. |
+| 0:28–0:50 | Patient | "It checks she's alone, then lets her talk at her own pace. A pause is fine; it waits." | Say `haan`. Then `teen hafte se neeche safed paani aa raha hai`, pause 3 seconds, `bahut khujli bhi hai, aur raat ko neend nahi aati`, then `bas`. |
+| 0:50–1:10 | Patient, captions | "Then one short follow-up, not an interview. She already said how long and how bad, so it asks only about colour and smell." | Let the question play; point at the caption. Say `ab paani peela sa ho gaya hai, badboo nahi hai`, then `bas`. |
+| 1:10–1:28 | Patient | "If someone walks in, a greeting or a different voice pauses it at once, with a soft sound, and keeps none of their words." | At "Anything more?", have a second person say `namaste`. Show the pause. Tap to resume. |
 | 1:28–1:38 | Patient | "She picks up where she left off." | Say `badh raha hai, ghar ka nuskha kiya`, then `bas`. |
-| 1:38–2:02 | Patient | "It reads the summary back in her language and asks before sending. She corrects it by voice." | At the read-back say `nahi`, then `do mahine, teen hafte nahi`. Corrected summary plays. Say `haan` → "हाँ, भेज दिया।" |
-| 2:02–2:10 | Doctor | "The doctor sees only that an intake exists. It stays locked until ten minutes before her slot." | Show the badge "Intake ready, unlocks 4:20". |
-| 2:10–2:35 | Demo panel → Doctor | "It unlocks at 4:20; we jump to 4:21. The doctor reads one English history table: the problem in a sentence, since when, how bad, colour, smell. Anything not covered shows 'Not asked', so the doctor knows what to ask." | Demo panel: 4:21. Doctor: Open intake. Point at "What the problem is", then the Not asked rows. |
-| 2:35–2:45 | Doctor | "When the consultation ends, the brief is deleted. Our app keeps no audio and no transcript." | Click End consultation → "The brief has been deleted." |
-| 2:45–2:58 | Title card | "Today it runs on browser speech and a phrase list. In production: a private language model, with Sarvam or open AI4Bharat voice models, so her words never reach a public AI service." | — |
+| 1:38–2:00 | Patient, captions | "A model reads the whole conversation into one record: every complaint once, including the sleep trouble no phrase list had. It reads the summary back and asks before sending, and she corrects it by voice." | Point at the **AI record** caption. At the read-back say `nahi`, then `do mahine, teen hafte nahi`. Say `haan` → "हाँ, भेज दिया।" |
+| 2:00–2:08 | Doctor | "The doctor sees only that an intake exists, locked until ten minutes before her slot." | Show the badge "Intake ready, unlocks 4:20". |
+| 2:08–2:30 | Demo panel → Doctor | "At 4:20 it unlocks. A fifteen-second read: the problem, how long, how bad. Her words mapped to clinical terms, beside what to confirm and ask." | Demo panel: 4:21. Doctor: Open intake. Point at the headline, the two panels, then **Copy note for record**. |
+| 2:30–2:45 | Doctor → Demo panel | "She answers one tap and ends the consultation. The brief is deleted, and the audit shows events only, never what she said." | Tap **Yes**, then **End consultation**. Demo panel: show the Privacy audit. |
+| 2:45–2:58 | Title card | "It runs with no keys on rules. With an optional key it understands free speech, and every finding must quote her. In production the model is hosted privately." | — |
 
 **Optional extras if time allows (cut first):** talk over the follow-up to show it stops and listens; `bahut zyada khoon aa raha hai aur chakkar aate hain` for the same-day-care line and the red banner; "Simulate second voice" in place of the second person.
 
-**Do not claim:** that it detects any family member (it catches a greeting or a clearly different voice), that it understands any wording, or that audio never leaves the device (the demo's browser speech sends it to Google).
+**Do not claim:** that it detects any family member (it catches a greeting or a clearly different voice), that it understands any wording, that the model writes the summaries, or that her words never leave the device (browser speech sends audio to Google, and AI mode sends text to Sarvam).

@@ -23,4 +23,9 @@ router.post('/reset', (_req, res) => {
   res.json({ ok: true });
 });
 
+// Operations view: events and counts, never content.
+router.get('/ops', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(store.ops());
+});
+
 export default router;

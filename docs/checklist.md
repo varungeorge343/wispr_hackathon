@@ -9,7 +9,7 @@ Status as of 29 Nov 2026. ✅ done and verified · 🟡 done, needs a human chec
 | ----------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
 | Starts with no keys and no `.env`                   | ✅     | Fresh clone, no `.env` → `docker compose build` → app responds                                       |
 | Voice via browser Web Speech API, no Sarvam           | ✅     | `web/src/patient/voice.ts`                                                                               |
-| Deterministic engine, no LLM                          | ✅     | `engine/*.ts` + JSON files                                                                               |
+| Rule engine; optional model only with a key           | ✅     | `engine/*.ts` + JSON files                                                                               |
 | One Node process, one container, port 3000, in-memory | ✅     | `server/store.ts`, `docker-compose.yml`                                                                |
 | Never log request bodies                              | ✅     | `server/index.ts` logs only error messages; audit log holds metadata only (test checks no content in it) |
 
@@ -20,7 +20,7 @@ Status as of 29 Nov 2026. ✅ done and verified · 🟡 done, needs a human chec
 | 1   | Patient screen: waveform + one mic button, no text               | ✅     | Phone frame has only the kolam canvas and one button                                                                                                 |
 | 2   | Greeting + "are you alone" check                                 | ✅     | Machine test; "nahi" → waits for a tap                                                                                                              |
 | 3   | Open question, waits through pauses                              | ✅     | About 6 s of quiet or "bas" moves on; "anything else?" once (test + browser run)                                                                     |
-| 4   | **Changed:** one short follow-up, associated symptoms only | ✅     | Test: never asks duration, severity or intimate (B) topics; at most two topics                                                                       |
+| 4   | **Changed:** one short follow-up, two most useful gaps    | ✅     | Test: never asks duration, severity or intimate (B) topics; at most two topics                                                                       |
 | 5   | Regather with 2-minute think wait                                | ✅     | Test: "soch leti hoon" → silent wait → "Kuch aur yaad aaya?"; now offered once                                                                     |
 | 6   | Glossary matching, High/Medium/Low                               | ✅     | 45 entries; Devanagari + romanised tests                                                                                                             |
 | 7   | Red flags + same-day-care line                                   | ✅     | Test: urgent line plays before the summary; doctor sees the banner                                                                                   |
@@ -36,6 +36,19 @@ Status as of 29 Nov 2026. ✅ done and verified · 🟡 done, needs a human chec
 | +   | **Added:** she can interrupt the app                       | 🟡     | Browser run with a fake recogniser; needs a test on real speakers. Consent safety covered by tests                                                   |
 | +   | **Added:** a greeting ("namaste") pauses                   | 🟡     | Tests + fake recogniser; needs a real voice                                                                                                          |
 | +   | **Added:** doctor reads English only                       | ✅     | Test: no Devanagari in the summary or any answer                                                                                                     |
+
+### Added on 30 Nov
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Optional model understanding (Sarvam-105B), facts must quote her | 🟡 | Tests + real calls with made-up sentences, typed; needs a spoken run |
+| Three-zone doctor brief, copy note, helpful yes/no | ✅ | Tests + browser run |
+| Privacy audit and pilot numbers on the demo panel | ✅ | Tests + browser run |
+| One-letter mishearings, Devanagari English words | ✅ | Tests |
+| Language switches to the one she answers in | ✅ | Tests; by voice only between Hindi and Marathi |
+| One follow-up: two most useful gaps | ✅ | Tests + browser run |
+| Sound cues | 🟡 | Needs a listening check |
+| Constraint changed: engine has an optional model; her words leave the browser in AI mode | — | Owner's decision, stated in README and deck |
 
 ## 3. Contract and API (plan §4)
 
@@ -123,4 +136,4 @@ After `demo-ready`, only bug fixes.
 
 ## Deliberately not built
 
-Questions about how the problem is changing and about general health (the prototype asks associated symptoms only), reply language switching by speech (v4 2.1), 6/12-minute pacing (v4 15.1), "is it serious?" reply (v4 10), low-confidence segment re-ask (v4 9.5), doctor reassignment (v4 5), a speaker model, a language model.
+More than one follow-up question, reply language switching by speech (v4 2.1), 6/12-minute pacing (v4 15.1), "is it serious?" reply (v4 10), low-confidence segment re-ask (v4 9.5), doctor reassignment (v4 5), a speaker model, model-written summaries, model speech (STT/TTS).
