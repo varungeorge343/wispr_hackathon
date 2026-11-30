@@ -4,7 +4,7 @@
 // symptom may not borrow another's place, time or severity. Anything that breaks "English for the
 // doctor" is dropped. The model writes no summaries: in testing its free text added facts she never said.
 import type { AiResult, AiSymptom } from '../shared/types';
-import { BANK_BY_ID, type Clause, extract, hasAny, hasNegation, normalise, readSeverity, splitClauses } from './extract';
+import { BANK_BY_ID, type Clause, type Lang, extract, hasAny, hasNegation, normalise, readSeverity, splitClauses } from './extract';
 
 // Devanagari, Bengali and Tamil blocks.
 const INDIC = /[ऀ-ॿঀ-৿஀-௿]/;
@@ -48,8 +48,26 @@ const CHOICES: Record<string, string[]> = { C5: ['Getting worse', 'Getting bette
  */
 export const NOT_FOR_MODEL = ['C1', 'C2', 'C3', 'C4', 'C6', 'C9', 'M4', 'D3'];
 
-/** `said` is what she said. */
-export function cleanAiResult(raw: unknown, said: string[]): AiResult {
+/** The script each reply language is written in: letters, vowel signs and spaces only. */
+const IN_SCRIPT: Record<Lang, RegExp> = {
+  hi: /^[\u0900-\u0963\u0971-\u097F\s'-]+$/,
+  mr: /^[\u0900-\u0963\u0971-\u097F\s'-]+$/,
+  ta: /^[\u0B80-\u0BE5\s'-]+$/,
+  bn: /^[\u0980-\u09E5\s'-]+$/,
+};
+
+/**
+ * The model's everyday name for a complaint, read back to her so she hears what the doctor is told
+ * in her own language. Only a short name: in her script, with no length of time or how bad.
+ */
+function everydayName(v: unknown, lang: Lang): string | undefined {
+  const name = text(v, 200);
+  if (!name || name.length > 40 || name.split(' ').length > 6 || !IN_SCRIPT[lang].test(name)) return undefined;
+  return extract(name).duration || readSeverity(name) ? undefined : name;
+}
+
+/** `said` is what she said; `lang` is the language she is answered in. */
+export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi'): AiResult {
   const spoken = ` ${normalise(said.join(' | '))} `;
   /** Her words, if the quote really is among them. */
   const quoted = (v: unknown): string | undefined => {
@@ -78,7 +96,8 @@ export function cleanAiResult(raw: unknown, said: string[]): AiResult {
     const read = extract(quote, ['discharge']);
     if (read.terms.length ? read.terms.every((t) => t.negated) : Object.keys(read.slots).length > 0) continue;
     if (found.some((f) => f.symptom.clinical_term.toLowerCase() === clinical_term.toLowerCase())) continue;
-    found.push({ symptom: { clinical_term, her_phrase: english(s.her_phrase, 120) ?? clinical_term, quote }, raw: s });
+    const say = everydayName(s.say, lang);
+    found.push({ symptom: { clinical_term, her_phrase: english(s.her_phrase, 120) ?? clinical_term, quote, ...(say ? { say } : {}) }, raw: s });
   }
 
   for (const { symptom, raw: s } of found) {

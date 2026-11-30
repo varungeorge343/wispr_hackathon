@@ -13,6 +13,7 @@ import {
   extract,
   NOT_UNDERSTOOD,
   flagReason,
+  splitClauses,
   readSeverity,
   hasAny,
   normalise,
@@ -334,7 +335,8 @@ function orderedSlots(data: IntakeData, d: Derived): [string, Slot][] {
 export function patientSummary(data: IntakeData, d: Derived = derive(data)): string {
   const lang = data.lang;
   // "Safed paani" names the complaint whatever the colour, but reading it back beside "it is yellow" sounds wrong.
-  const otherColour = d.slots.D1?.status === 'covered' && !d.slots.D1.answer_en.startsWith('White');
+  const colour = d.slots.D1?.status === 'covered' ? d.slots.D1.answer_en : undefined;
+  const otherColour = colour !== undefined && !colour.startsWith('White') && !(Object.values(NOT_UNDERSTOOD) as string[]).includes(colour);
   const sayIn = (t: GlossaryEntry) => (otherColour && t.say_other_colour?.[lang]) || sayOf(t, lang);
   const tpl = SUMMARY[lang];
   const and = (script as { and: Record<string, string> }).and[lang];
@@ -343,19 +345,26 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
   /** Her words already name the place, so they replace the phrase list's wording. */
   const inHerWords = (x: Symptom) => addsPlace(x) && x.model?.location_said !== undefined && normalise(x.model.quote).includes(normalise(x.model.location_said));
   const known = d.symptoms.flatMap((x) => (x.entry ? [{ ...x, said: inHerWords(x) && x.model ? x.model.quote : sayIn(x.entry) }] : []));
-  // Complaints the list lacks are read back in her own words, with hers for how long when they differ.
-  const added = d.symptoms.flatMap((x) => (!x.entry && x.model ? [{ ...x, said: x.model.quote }] : []));
+  // Complaints the list lacks are named with the model's everyday word, so she hears in her language
+  // what the doctor is told. Without one, her own words are read back, with hers for how long.
+  const named = d.symptoms.flatMap((x) => (!x.entry && x.model?.say ? [{ ...x, said: x.model.say }] : []));
+  /** The whole clause her words come from: a shorter piece may drop a "not". */
+  const wholeClause = (quote: string) => data.utterances.flatMap(splitClauses).find((c) => ` ${c.norm} `.includes(` ${normalise(quote)} `))?.orig ?? quote;
+  const unnamed = d.symptoms.flatMap((x) => (!x.entry && x.model && !x.model.say ? [{ ...x, said: wholeClause(x.model.quote) }] : []));
+  const listed = [...known, ...named];
   const withTime = (x: Symptom & { said: string }) => {
     if (!per.time) return quoteOf(x.said, d, lang);
     const since = x.model?.since_said;
     return since && !normalise(x.said).includes(normalise(since)) ? `${since} ${x.said}` : x.said;
   };
-  const addedQuote = added.length ? tpl.quoted.replace('{text}', added.map(withTime).join(', ')) : '';
+  const addedQuote = unnamed.length ? tpl.quoted.replace('{text}', unnamed.map(withTime).join(', ')) : '';
   const parts: string[] = [];
   const dur = d.duration && !per.time ? durationSay(d.duration, lang) : '';
-  if (known.length) {
-    parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(known.map((x) => `${timeOf(x)}${x.said}`), and)));
-  } else if (added.length) {
+  if (listed.length) {
+    // Before "की तकलीफ़" a Hindi word ending in ना takes ने: "नींद न आना" becomes "नींद न आने".
+    const inLead = (x: (typeof listed)[number]) => (lang === 'hi' && !x.entry ? x.said.replace(/ना$/, 'ने') : x.said);
+    parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(listed.map((x) => `${timeOf(x)}${inLead(x)}`), and)));
+  } else if (unnamed.length) {
     if (dur) parts.push(tpl.lead_no_symptoms.replace('{duration}', dur));
     parts.push(addedQuote);
   } else if (d.slots.C1?.sayLang === 'any' && d.slots.C1.say) {
@@ -364,7 +373,7 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
     parts.push(tpl.lead_no_symptoms.replace('{duration}', dur));
   }
   if (per.bad) {
-    for (const x of [...known, ...added]) {
+    for (const x of [...listed, ...unnamed]) {
       // Not said twice when the words just read back already say it.
       if (x.model?.severity && readSeverity(x.said) !== x.model.severity) parts.push(tpl.severity_of[x.model.severity].replace('{symptom}', x.said));
     }
@@ -373,7 +382,7 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
     const heard = known.length === 1 && inHerWords(known[0]) && readSeverity(known[0].said) === d.severity;
     if (!heard) parts[0] += `, ${tpl.severity[d.severity]}`;
   }
-  if (known.length && addedQuote) parts.push(addedQuote);
+  if (listed.length && addedQuote) parts.push(addedQuote);
   // "Safed paani" has already told her the colour is white.
   const saidWhite = parts.some((p) => hasAny(normalise(p), ['safed', 'white', 'सफ़ेद']));
   const seen = new Set<string>();

@@ -4,6 +4,7 @@
 import { Router } from 'express';
 import { NOT_FOR_MODEL, cleanAiResult } from '../../engine/ai';
 import { BANK, type Lang } from '../../engine/extract';
+import script from '../../engine/script.json';
 import type { AiCapabilities } from '../../shared/types';
 
 type Env = Record<string, string | undefined>;
@@ -27,13 +28,19 @@ export function aiCapabilities(env: Env = process.env): AiCapabilities {
 
 const ASKABLE = BANK.filter((i) => !NOT_FOR_MODEL.includes(i.id) && i.privacy !== 'B');
 
-function prompt(known: string[]): string {
+const NAMES: Record<Lang, string> = { hi: 'Hindi', mr: 'Marathi', ta: 'Tamil', bn: 'Bengali' };
+
+function prompt(known: string[], lang: Lang): string {
   const ids = ASKABLE.map((i) => `${i.id} = ${i.label_en}`);
+  const name = NAMES[lang];
+  // The sentence her read-back is built from, so the model's names fit into it.
+  const sentence = script.summary[lang].lead.replace('{duration}', '').replace('{symptoms}', '___');
   return `You turn what a patient in an Indian women's health clinic said before her appointment (Hindi, Hinglish, Tamil, Bengali or Marathi) into one record. Never diagnose, never add facts.
 Her utterances are in order, separated by " | ". Read all of them first. A later utterance corrects an earlier one.
 - symptoms: every complaint she says she HAS, each exactly once, even if she mentions it several times. Look for all of them, including ones worded with "not", such as not being able to sleep or eat. Not treatments, not symptoms she says she does not have, not whether it is getting worse. For each:
   clinical_term: English medical wording, never empty. If she says where it hurts, name it ("abdominal pain", not "pain").
-  quote: her shortest words that name this complaint. her_phrase: those words in Latin letters.
+  quote: her shortest words that name this complaint, including any "not" or "cannot" that belongs to it. her_phrase: those words in Latin letters.
+  say: the everyday ${name} words a patient would use for this complaint, in ${name} script, 1 to 5 words, with no time and not how bad, reading correctly in the blank of "${sentence}"${lang === 'hi' ? ' (for example "सिर दर्द" or "नींद न आने")' : ''}. If she spoke English, translate it into ${name}. Keep the meaning: what she cannot do stays "cannot".
   location: where THIS complaint is, in English, and location_quote: her words saying so.
   since_quote: her words for how long THIS complaint has lasted. severity_quote: her words for how bad THIS complaint is.
   Use "" for anything she did not say about it. Never give one complaint another's place, time or severity.
@@ -42,7 +49,7 @@ State only what she says directly: do not work out how severe it is, whether per
 Every quote is copied exactly from her utterances: the same words, in the same order and script, with nothing left out.
 Topics: ${ids.join('; ')}.
 Names already used for complaints she mentioned: ${JSON.stringify(known)}. When a complaint is one of these, use exactly that name.
-Reply with only this JSON: {"symptoms": [{"clinical_term": "", "quote": "", "her_phrase": "", "location": "", "location_quote": "", "since_quote": "", "severity_quote": ""}], "slots": [{"id": "", "quote": "", "answer": ""}]}`;
+Reply with only this JSON: {"symptoms": [{"clinical_term": "", "quote": "", "her_phrase": "", "say": "", "location": "", "location_quote": "", "since_quote": "", "severity_quote": ""}], "slots": [{"id": "", "quote": "", "answer": ""}]}`;
 }
 
 const str = { type: 'string' } as const;
@@ -51,7 +58,7 @@ const object = (properties: Record<string, unknown>) => ({ type: 'object', prope
 const SCHEMA = object({
   symptoms: {
     type: 'array',
-    items: object({ clinical_term: { type: 'string', minLength: 1 }, quote: str, her_phrase: str, location: str, location_quote: str, since_quote: str, severity_quote: str }),
+    items: object({ clinical_term: { type: 'string', minLength: 1 }, quote: str, her_phrase: str, say: str, location: str, location_quote: str, since_quote: str, severity_quote: str }),
   },
   slots: { type: 'array', items: object({ id: { type: 'string', enum: ASKABLE.map((i) => i.id) }, quote: str, answer: str }) },
 });
@@ -103,7 +110,7 @@ export function createExtractor(send: Send = fetch) {
           stop: ['\t\t\t\t', '\n\n\n\n'], // the enforced shape can get stuck writing blank space
           response_format: format,
           messages: [
-            { role: 'system', content: prompt(knownPhrases) },
+            { role: 'system', content: prompt(knownPhrases, lang as Lang) },
             { role: 'user', content: (utterances as string[]).join(' | ') },
           ],
         }),
@@ -120,7 +127,7 @@ export function createExtractor(send: Send = fetch) {
     ];
     for (const format of formats) {
       try {
-        const result = cleanAiResult(await ask(format), utterances as string[]);
+        const result = cleanAiResult(await ask(format), utterances as string[], lang as Lang);
         return { code: 200, body: { result } };
       } catch (e) {
         // The reason only, never bodies.

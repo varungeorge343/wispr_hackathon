@@ -141,7 +141,7 @@ const CMD_REPEAT = ['dobara', 'dubara', 'phir se boliye', 'phir se bolo', 'fir s
 const CMD_QUIT = ['band karo', 'band kar do', 'band kijiye', 'बंद करो', 'बंद कर दो', 'बंद कीजिए', 'நிறுத்துங்கள்', 'বন্ধ করো', 'बंद करा'];
 const THINK = ['soch leti', 'soch ke', 'soch kar', 'sochne do', 'ruko zara', 'ruko jara', 'ek minute', 'thoda time', 'time chahiye', 'सोच लेती', 'सोच के', 'रुको ज़रा', 'एक मिनट', 'थोड़ा टाइम', 'யோசிக்கிறேன்', 'ভেবে দেখি', 'विचार करते'];
 // These must be the whole utterance: "bukhar nahi" is an answer, not "I am done".
-const FINISHED = ['bas', 'bas itna', 'itna hi', 'bas itna hi', 'bas itna hi tha', 'that is all', 'aur kuch nahi', 'बस', 'बस इतना', 'इतना ही', 'बस इतना ही', 'बस इतना ही था', 'और कुछ नहीं', 'बस्स'];
+const FINISHED = ['bas', 'bas itna', 'itna hi', 'bas itna hi', 'bas itna hi tha', 'that is all', 'aur kuch nahi', 'बस', 'बस इतना', 'इतना ही', 'बस इतना ही', 'बस इतना ही था', 'और कुछ नहीं', 'बस्स', 'bas itna hi hai', 'बस इतना ही है', 'इतना ही है'];
 const NOTHING = ['nahi', 'nahin', 'no', 'ji nahi', 'kuch nahi', 'नहीं', 'जी नहीं', 'कुछ नहीं', 'இல்லை', 'না', 'नाही'];
 const WITHDRAW = ['wapas lo', 'wapas le lo', 'wapas lena', 'wapas', 'mat bhejo', 'hata do', 'cancel', 'वापस लो', 'वापस ले लो', 'वापस', 'मत भेजो', 'हटा दो', 'திரும்பப் பெறு', 'ফিরিয়ে নাও', 'परत घ्या'];
 const ADD_MORE = ['kuch aur batana', 'aur batana', 'aur kuch batana', 'add', 'batana hai', 'कुछ और बताना', 'और बताना', 'बताना है', 'இன்னும் சொல்ல', 'আরও বলব', 'अजून सांगायचं'];
@@ -153,6 +153,9 @@ function isOnly(text: string, words: string[]): boolean {
     return t === p || t.startsWith(`${p} `) || t.endsWith(` ${p}`);
   });
 }
+
+/** "bas", or "nahi, bas itna hi hai": she has finished. */
+const isDone = (text: string) => isWhole(text.replace(/^\s*(nahi|nahin|no|नहीं|नही)[\s,.।]+/i, ''), FINISHED);
 
 function command(text: string): 'pause' | 'repeat' | 'quit' | null {
   if (wordCount(text) > 4) return null;
@@ -346,13 +349,13 @@ export function step(s: MachineState, ev: Event): Step {
       return ask(st, 'open', [say(st, 'open_question')]);
     }
     case 'open':
-      if (isWhole(text, FINISHED) || isWhole(text, NOTHING)) {
+      if (isDone(text) || isWhole(text, NOTHING)) {
         return st.data.utterances.length ? toFollowUp(st) : { state: st, effects: [listen()] };
       }
       return collect(st, 'open', text);
     case 'invite':
       // "bas" ends the follow-ups; "nahi" only skips this one.
-      if (isWhole(text, FINISHED)) return toRegather(st);
+      if (isDone(text)) return toRegather(st);
       if (isWhole(text, NOTHING)) return toFollowUp(st);
       return collect(st, 'invite', text);
     case 'regather':
@@ -363,12 +366,12 @@ export function step(s: MachineState, ev: Event): Step {
       if (st.phase === 'thinkCheck' && isYes(text) && wordCount(text) <= 3) {
         return ask(st, 'regather', [say(st, 'go_ahead')]);
       }
-      if (isWhole(text, FINISHED) || isWhole(text, NOTHING)) return toReadback(st);
+      if (isDone(text) || isWhole(text, NOTHING)) return toReadback(st);
       return collect(st, st.phase, text);
     }
     case 'think':
       // She started speaking during the wait: that is her addition.
-      if (isWhole(text, FINISHED) || isWhole(text, NOTHING)) return toReadback(st);
+      if (isDone(text) || isWhole(text, NOTHING)) return toReadback(st);
       return collect(st, 'regather', text);
     case 'readback': {
       if (isRemoval(text) && !['mat bhejo', 'मत भेजो'].map(normalise).includes(normalise(text))) return applyAndReread(st, text);

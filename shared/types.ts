@@ -70,6 +70,7 @@ export interface AiSymptom {
   clinical_term: string; // English
   her_phrase: string; // Latin letters
   quote: string; // her shortest words naming it
+  say?: string; // its everyday name in the reply language, for the read-back
   location?: string; // English
   location_said?: string; // her words for the place
   since?: { n: string; unit: 'day' | 'week' | 'month' | 'year' }; // read by the rules from her words

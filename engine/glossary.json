@@ -48,7 +48,7 @@
     "variants": ["ulti", "ultee", "ji machlana", "jee machlana", "उल्टी", "जी मचलाना"],
     "say": { "hi": "उल्टी" }, "clinical_term": "nausea or vomiting", "confidence": "High", "fills": ["C9"] },
   { "id": "headache", "lang": "hi", "phrase": "sar dard",
-    "variants": ["sar dard", "sir dard", "sar mein dard", "सिर दर्द", "सिर में दर्द", "सर दर्द"],
+    "variants": ["sar dard", "sir dard", "sar mein dard", "सिर दर्द", "सिर में दर्द", "सर दर्द", "headache", "हेडेक", "हेडएक", "हेड एक", "हेडाचे", "हेडेच"],
     "say": { "hi": "सिर दर्द" }, "clinical_term": "headache", "confidence": "High", "fills": ["C9"] },
   { "id": "lower_pain", "lang": "hi", "phrase": "neeche dard", "chief": true, "module": "pain",
     "variants": ["neeche dard", "niche dard", "neeche ke hisse mein dard", "pet ke neeche dard", "नीचे दर्द", "पेट के नीचे दर्द"],

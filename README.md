@@ -38,6 +38,7 @@ How the model is kept honest:
 - It returns **one record** of the conversation. Each part must quote her own words, or it is dropped.
 - The rules read durations and severity from those words, and one complaint cannot borrow another's place, duration or severity.
 - The **app writes both summaries** from the record. The model writes none: in testing, its free text added facts nobody had said.
+- For a complaint our lists lack, the model also gives its **everyday name in her language** (checked for script and length), so a mixed Hindi and English sentence is read back in Hindi and she approves what the doctor is told. Without one, her own clause is quoted.
 - Complaints our lists lack are marked **Confirm** and **(AI)**, as are its other answers. It never raises or clears an urgent warning.
 - If the service fails or is slow, the app carries on with the rules.
 
