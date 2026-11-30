@@ -1,7 +1,7 @@
 // Which of our four languages an utterance is in, from its script and a few very common words.
 // Returns the current language unless the evidence is clear, so one odd word never switches the voice.
-// Note: the browser recogniser writes in the language it was started with, so a switch by voice works
-// between Hindi and Marathi (and by typing for all four).
+// Note: the browser recogniser writes in the language it was started with, so with it a switch by voice
+// works between Hindi and Marathi (and by typing for all four). With a key, Sarvam detects all four.
 import { type Lang, normalise } from './extract';
 
 const MARATHI = ['आहे', 'आहेत', 'नाही', 'त्रास', 'पांढरे', 'खाज', 'होतं', 'होतो', 'माझं', 'माझा', 'मला', 'आणि', 'पासून', 'दुखतं'];

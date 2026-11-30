@@ -1,8 +1,10 @@
 // Dev A: speech recognition, speech output, waveform, second-voice detection.
-// Uses the browser's Web Speech API (Chrome and Edge). No audio is recorded or stored:
-// the mic feeds only the waveform, a loudness/pitch check and the browser's recogniser.
-import { type Lang } from '../../../engine/extract';
+// Uses the browser's Web Speech API (Chrome and Edge). With a Sarvam key, the browser still notices
+// when she starts, stops or interrupts, but her words come from Sarvam and its voice speaks: each turn
+// is recorded in page memory, sent once and dropped. Without a key nothing is recorded.
+import { type Lang, wordCount } from '../../../engine/extract';
 import { isHerSpeech, stripEcho } from './echo';
+import { Clip, type Heard, fetchSpeech, transcribe } from './sarvamVoice';
 import { type Reading, SpeakerCheck, detectPitch } from './speakerCheck';
 
 export const LANG_CODES: Record<Lang, string> = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', mr: 'mr-IN' };
@@ -10,6 +12,10 @@ export const LANG_NAMES: Record<Lang, string> = { hi: 'Hindi', ta: 'Tamil', bn: 
 
 /** A pause shorter than this is part of the same answer (v4 4.3). */
 const END_OF_ANSWER_MS = 2500;
+/** Voice this long, with the browser writing nothing, is still a turn (a language it was not set to). */
+const VOICED_TURN_MS = 500;
+/** A recording with less voice than this is not sent: from silence the service can invent words. */
+const VOICED_CLIP_MS = 200;
 const FEMALE_HINTS = ['female', 'swara', 'kalpana', 'heera', 'lekha', 'neerja', 'pallavi', 'shruti', 'tanishaa', 'aarohi', 'ananya', 'google हिन्दी', 'google हिंदी', 'pallavi', 'sapna', 'tanuja', 'vani', 'veena'];
 
 interface RecognitionResult {
@@ -43,7 +49,10 @@ export function voiceSupport() {
 }
 
 export interface VoiceEvents {
-  onUtterance(text: string, interrupted: boolean): void;
+  /** `lang` is the language Sarvam heard, when it did the listening. */
+  onUtterance(text: string, interrupted: boolean, lang?: Lang): void;
+  /** Something worth showing in the demo captions. */
+  onNote(text: string): void;
   /** She started talking over the app: speech has stopped and the mic is now listening to her. */
   onBargeIn(): void;
   onActivity(): void;
@@ -77,6 +86,23 @@ export class VoiceIO {
   private noiseFloor = 0.004;
   autoPause = true;
   private cueUntil = 0;
+
+  // Sarvam listening and voice: set when the server has a key and the switch is on.
+  cloud = false;
+  /** While the conversation's language is still open, Sarvam is asked to detect it. */
+  autoLang = false;
+  /** Replies still being written out: the silence timers wait for them. */
+  pending = 0;
+  private langKey: Lang = 'hi';
+  private clip?: Clip;
+  private turns: Promise<void> = Promise.resolve();
+  /** Moves on whenever listening is stopped, so late replies are dropped. */
+  private generation = 0;
+  private voicedMs = 0;
+  private lastVoiceAt = 0;
+  private audio?: HTMLAudioElement;
+  private endAudio?: () => void;
+  private ttsAbort?: AbortController;
 
   constructor(private events: VoiceEvents) {}
 
@@ -141,6 +167,41 @@ export class VoiceIO {
     if (interruptible && this.allowInterrupt && this.stream && recognitionCtor()) this.monitor(text, lang);
     else this.stopListening();
     const token = ++this.speakToken;
+    if (!this.cloud) return this.browserSpeak(text, lang, token);
+    this.speaking = true;
+    return this.sarvamSpeak(text, lang, token).then((played) => {
+      if (token !== this.speakToken) return;
+      if (played) {
+        this.speaking = false;
+        return;
+      }
+      this.events.onNote('Sarvam voice unavailable for that line: used the browser voice.');
+      return this.browserSpeak(text, lang, token);
+    });
+  }
+
+  /** False when there was no audio to play, so the browser voice is needed. */
+  private async sarvamSpeak(text: string, lang: Lang, token: number): Promise<boolean> {
+    const abort = (this.ttsAbort = new AbortController());
+    const blob = await fetchSpeech(text, lang, abort.signal);
+    if (token !== this.speakToken) return true; // stopped while waiting
+    if (!blob) return false;
+    const url = URL.createObjectURL(blob);
+    const audio = (this.audio = new Audio(url));
+    let guard: ReturnType<typeof setTimeout> | undefined;
+    const played = await new Promise<boolean>((resolve) => {
+      guard = setTimeout(() => resolve(true), 5000 + text.length * 150);
+      this.endAudio = () => resolve(true);
+      audio.onended = () => resolve(true);
+      audio.onerror = () => resolve(false);
+      audio.play().catch(() => resolve(false));
+    });
+    clearTimeout(guard);
+    URL.revokeObjectURL(url);
+    return played;
+  }
+
+  private browserSpeak(text: string, lang: Lang, token: number): Promise<void> {
     if (!('speechSynthesis' in window)) return wait(Math.min(4000, 400 + text.length * 40));
     const code = LANG_CODES[lang];
     const voice = pickVoice(code);
@@ -179,6 +240,9 @@ export class VoiceIO {
   stopSpeaking() {
     this.speakToken++;
     this.speaking = false;
+    this.ttsAbort?.abort();
+    this.audio?.pause();
+    this.endAudio?.();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
   }
 
@@ -189,11 +253,29 @@ export class VoiceIO {
     this.monitoring = false;
     this.resetHeard();
     this.listening = true;
+    this.langKey = lang;
     if (!this.stream) return; // typed input only
     if (!this.prepareRec(lang)) return;
     // Drop whatever was picked up while the app was speaking; onend starts a clean session.
     if (wasMonitoring) this.rec?.abort();
     this.startRec();
+    this.startClip();
+  }
+
+  private startClip() {
+    if (!this.cloud || !this.stream || this.clip) return;
+    this.voicedMs = 0;
+    try {
+      this.clip = new Clip(this.stream);
+    } catch {
+      this.events.onNote('This browser cannot record for Sarvam: using the browser to listen.');
+    }
+  }
+
+  private dropClip() {
+    this.clip?.discard();
+    this.clip = undefined;
+    this.voicedMs = 0;
   }
 
   /** Recognition during the app's own speech. Nothing heard here is kept unless it is hers. */
@@ -202,6 +284,7 @@ export class VoiceIO {
     this.listening = false;
     this.monitoring = true;
     this.spoken = starting ? text : `${this.spoken} ${text}`;
+    this.dropClip(); // never record the app's own voice
     if (!starting || !this.prepareRec(lang)) return;
     this.finals = [];
     this.interim = '';
@@ -278,7 +361,33 @@ export class VoiceIO {
     this.finals = [];
     this.interim = '';
     this.barged = false;
-    if (text) this.events.onUtterance(text, interrupted);
+    // An interrupted reply has no recording (it would hold the app's voice): the browser's text is used.
+    const voiced = this.voicedMs >= VOICED_CLIP_MS;
+    const clip = interrupted || !voiced ? undefined : this.clip;
+    if (!clip) this.clip?.discard();
+    this.clip = undefined;
+    if (this.listening) this.startClip();
+    if (!clip && !this.pending) {
+      if (text) this.events.onUtterance(text, interrupted);
+      return;
+    }
+    const current = this.langKey;
+    const lang = this.autoLang ? 'auto' : current;
+    const better: Promise<Heard | null> = clip ? clip.finish().then((pieces) => transcribe(pieces, lang)) : Promise.resolve(null);
+    const generation = this.generation;
+    this.pending++;
+    // One after another, so replies stay in the order she said them.
+    this.turns = this.turns.then(async () => {
+      const heardBy = await better;
+      this.pending--;
+      if (generation !== this.generation) return; // paused or moved on
+      if (clip && !heardBy && text) this.events.onNote('Sarvam could not write out that reply: used the browser.');
+      // A word or two in another language is too little to switch on: the browser's text is used.
+      const doubtful = heardBy?.lang && heardBy.lang !== current && wordCount(heardBy.text) < 3;
+      const kept = doubtful ? null : heardBy;
+      const words = kept?.text ?? text;
+      if (words) this.events.onUtterance(words, interrupted, kept?.lang);
+    });
   }
 
   private startRec() {
@@ -290,6 +399,8 @@ export class VoiceIO {
   }
 
   stopListening() {
+    this.generation++;
+    this.dropClip(); // a pause or a second voice: nothing recorded is sent
     this.listening = false;
     this.monitoring = false;
     this.resetHeard();
@@ -308,6 +419,8 @@ export class VoiceIO {
     const now = Date.now();
     if (this.listening && (this.finals.length || this.interim) && now - this.lastResultAt > END_OF_ANSWER_MS) {
       this.emit([...this.finals, this.interim].join(' '));
+    } else if (this.listening && this.clip && !this.finals.length && !this.interim && this.voicedMs >= VOICED_TURN_MS && now - this.lastVoiceAt > END_OF_ANSWER_MS + 700) {
+      this.emit('');
     }
     if (this.listening && !this.speaking && now > this.cueUntil) this.checkVoices();
   }
@@ -325,6 +438,11 @@ export class VoiceIO {
     // The floor is low because the stream has no auto gain.
     const pitch = detectPitch(data, this.ctx.sampleRate);
     if (!pitch || rms < Math.max(0.006, this.noiseFloor * 3)) return;
+    if (this.clip) {
+      this.voicedMs += 100;
+      this.lastVoiceAt = Date.now();
+      if (this.voicedMs >= VOICED_TURN_MS) this.events.onActivity();
+    }
     if (this.speaker.add({ pitch, rms }) && this.autoPause) this.events.onSecondVoice();
   }
 

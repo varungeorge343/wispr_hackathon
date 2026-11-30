@@ -187,3 +187,10 @@ describe('two lengths of time', () => {
     expect(b.summary_patient.match(/उल्टी/g)).toHaveLength(1);
   });
 });
+
+describe('lengths of time as the speech service writes them', () => {
+  it('reads Tamil and Marathi "for 3 days" written as one word', () => {
+    for (const said of ['எனக்கு 3 நாட்களாக வயிற்று வலி இருக்கிறது.', 'मला 3 दिवसांपासून पोटात खूप त्रास आहे।']) expect(extract(said).duration).toEqual({ n: '3', unit: 'day' });
+  });
+});
+

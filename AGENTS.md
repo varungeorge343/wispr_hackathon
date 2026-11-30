@@ -59,7 +59,7 @@ Tests: `engine/engine.test.ts`, `engine/mockBrief.test.ts`, `server/store.test.t
 - **The app must start with no keys and no `.env`.** The model is optional; every feature must work without it. Never commit a key, print it or read it into a log.
 - **The model returns one record that quotes her** (`engine/ai.ts`): each complaint once, with its own place, duration and severity, plus other answers. The rules read durations and severity from her words, and one complaint cannot borrow another's detail. `engine/summary.ts` merges the record with the phrase list and writes both summaries. The only text of its own that is spoken is a short everyday name for each unlisted complaint, in the reply language, checked in `everydayName`. The model writes no summaries, cannot set urgency, and what only it found is marked "(AI)" and "Confirm". Do not loosen this: its free text invented history in testing.
 - **Never log request bodies.** They hold health information. The audit log holds metadata only.
-- **The transcript stays in the browser** in zero-key mode. In AI mode the owner chose to send her words to the model service (`POST /api/ai/extract`); never store or log them. Only the approved `BriefInput` is stored (`POST /api/intake/approve`).
+- **The transcript stays in the browser** in zero-key mode, and nothing is recorded. In AI mode the owner chose to send her words to the model (`POST /api/ai/extract`) and her audio to Sarvam speech (`/api/ai/stt`, `/api/ai/tts`, `web/src/patient/sarvamVoice.ts`); never store or log them. Never send a recording from a paused turn, or one holding the app's own voice. Only the approved `BriefInput` is stored (`POST /api/intake/approve`).
 - **No new npm packages** without the owner's agreement. Commit `package.json` and the lock alone if one is added.
 - **`shared/` is the contract** between the patient side and the server. Change it only deliberately, in its own commit.
 - **Frozen files:** `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `web/index.html`, `web/src/main.tsx`, `web/src/App.tsx`, `server/index.ts`. The page frame (nav, background) is restyled from `web/src/doctor/doctor.css` because `index.html` is frozen.
@@ -92,8 +92,8 @@ Status is a dot, never a coloured pill. Check the rendered result at desktop (14
 
 ## Honest limits (do not hide them)
 
-- Chrome speech recognition sends audio to Google, so it is for the demo only. Production plan: private Sarvam or self-hosted AI4Bharat models.
-- Language is set by location (Demo panel), not detected from speech.
+- Chrome speech recognition sends audio to Google, and key mode also sends it to Sarvam, so both are for the demo only. Production plan: private Sarvam or self-hosted AI4Bharat models.
+- The starting language is set by location (Demo panel). It switches if she answers in another: by voice without a key only between Hindi and Marathi; with a key Saaras detects it.
 - Without a model, only listed phrases are understood; the rest reaches the doctor as "not understood: ask her".
 - The second-voice check compares pitch and loudness only. Similar voices and most talking-over are missed, and her own voice can trigger it.
 - The question bank and glossary are not clinically validated.

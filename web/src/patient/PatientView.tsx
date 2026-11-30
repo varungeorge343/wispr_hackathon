@@ -136,6 +136,8 @@ export default function PatientView() {
   const [ai, setAi] = useState<AiCapabilities>({ mode: 'zero-key' });
   const [sounds, setSounds] = useState(true);
   const aiRef = useRef(false);
+  const [sarvamVoice, setSarvamVoice] = useState(true);
+  const sarvamRef = useRef(true);
   const soundsRef = useRef(true);
   const modeRef = useRef<Mode>('idle');
 
@@ -253,6 +255,7 @@ export default function PatientView() {
         if (token !== runToken.current) return;
         // A cue when the turn passes to her, not after every pause.
         if (modeRef.current === 'speaking') cue('listening');
+        v.autoLang = machine.current.phase === 'greeting' || machine.current.phase === 'open';
         v.listen(l);
         startListening(e);
         break;
@@ -331,10 +334,10 @@ export default function PatientView() {
 
   useEffect(() => {
     const v = new VoiceIO({
-      onUtterance: (text, interrupted) => {
+      onUtterance: (text, interrupted, heardLang) => {
         caption({ who: 'her', text });
         silence.current.sec = 0;
-        dispatch({ type: 'utterance', text, interrupted });
+        dispatch({ type: 'utterance', text, interrupted, lang: heardLang });
       },
       onBargeIn: () => {
         const pending = interrupt();
@@ -349,6 +352,7 @@ export default function PatientView() {
         dispatch({ type: 'secondVoice' });
       },
       onMicProblem: (reason) => setMicNote(reason),
+      onNote: (text) => caption({ who: 'note', text }),
     });
     voice.current = v;
     void loadAi();
@@ -373,12 +377,18 @@ export default function PatientView() {
     soundsRef.current = sounds;
   }, [sounds]);
 
+  // Sarvam listens and speaks only when the server has a key and the switch is on.
+  useEffect(() => {
+    sarvamRef.current = sarvamVoice;
+    if (voice.current) voice.current.cloud = ai.mode === 'ai' && sarvamVoice;
+  }, [sarvamVoice, ai]);
+
   // Silence timers: 8 s, 20 s, 45 s after a question; 2 minutes during the think wait.
   // Once she has said something, a short quiet (quietAfter) moves the conversation on instead.
   useEffect(() => {
     const t = setInterval(() => {
       const s = silence.current;
-      if (!s.on || modeRef.current === 'paused') return;
+      if (!s.on || modeRef.current === 'paused' || voice.current?.pending) return; // a reply is being written out
       s.sec++;
       const marks = s.quietAfter ? [s.quietAfter] : s.think ? [120] : [8, 20, 45];
       for (const m of marks) {
@@ -526,12 +536,13 @@ export default function PatientView() {
       setLang(l);
       setCaptions([]);
       v.resetSpeaker();
+      v.cloud = aiRef.current && sarvamRef.current;
       const support = voiceSupport();
       if (!support.recognition) setMicNote('This browser has no speech recognition. Use the typed input (Chrome or Edge recommended).');
       else if (!(await v.openMic())) setMicNote('Microphone blocked. The intake continues with the typed input.');
       else setMicNote('');
       const voices = voicesAvailable();
-      if (!voices[l]) caption({ who: 'note', text: `This browser has no ${LANG_NAMES[l]} voice. Lines are shown here; try Edge for more Indian voices.` });
+      if (!v.cloud && !voices[l]) caption({ who: 'note', text: `This browser has no ${LANG_NAMES[l]} voice. Lines are shown here; try Edge for more Indian voices.` });
     }
     dispatch({ type: 'tap' });
   };
@@ -569,7 +580,7 @@ export default function PatientView() {
           <dt>Step</dt>
           <dd>{PHASE_LABEL[phase]}{mode === 'paused' ? ' (paused)' : ''}</dd>
           <dt>Voice</dt>
-          <dd>{LANG_NAMES[lang]} ({LANG_CODES[lang]})</dd>
+          <dd>{LANG_NAMES[lang]} ({LANG_CODES[lang]}) · {ai.mode === 'ai' && sarvamVoice ? 'Sarvam listens and speaks; the browser notices turns' : 'browser speech'}</dd>
           <dt>Mic</dt>
           <dd>{micNote || (voice.current?.micOpen ? 'On' : 'Not started')}</dd>
           <dt>Others</dt>
@@ -628,6 +639,11 @@ export default function PatientView() {
           <label className="aids__check">
             <input type="checkbox" checked={sounds} onChange={(e) => setSounds(e.target.checked)} /> Sound cues
           </label>
+          {ai.mode === 'ai' && (
+            <label className="aids__check">
+              <input type="checkbox" checked={sarvamVoice} onChange={(e) => setSarvamVoice(e.target.checked)} /> Sarvam voice
+            </label>
+          )}
         </div>
 
         <div className="aids__row">

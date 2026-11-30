@@ -44,7 +44,7 @@ export type Effect =
 
 export type Event =
   | { type: 'tap' }
-  | { type: 'utterance'; text: string; interrupted?: boolean } // she spoke over the app
+  | { type: 'utterance'; text: string; interrupted?: boolean; lang?: Lang } // interrupted: she spoke over the app; lang: as the speech service heard it
   | { type: 'silence'; seconds: number }
   | { type: 'secondVoice' }
   | { type: 'status'; status: IntakeStatus | null }
@@ -331,7 +331,9 @@ export function step(s: MachineState, ev: Event): Step {
     return repeat({ ...s, offeredRepeat: false });
   }
   // Reply in the language she speaks: the starting one is only a guess from her location.
-  const lang = ['greeting', 'open'].includes(s.phase) ? detectLanguage(text, s.lang) : s.lang;
+  // A speech service's own judgement counts when the reply is long enough to judge by.
+  const heard = ev.lang && wordCount(text) >= 3 ? ev.lang : detectLanguage(text, s.lang);
+  const lang = ['greeting', 'open'].includes(s.phase) ? heard : s.lang;
   const st: MachineState = { ...s, offeredRepeat: false, lang, data: { ...s.data, lang } };
 
   // A "haan" spoken over the summary is not consent: she has not heard the question yet.
