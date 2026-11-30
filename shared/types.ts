@@ -84,7 +84,7 @@ export interface AiSymptom {
  */
 export interface AiResult {
   symptoms: AiSymptom[]; // each complaint once
-  slots: Record<string, { answer: string; quote: string }>; // other topics, by question-bank item id, English answer
+  slots: Record<string, { answer: string; quote: string; say?: string }>; // other topics, by question-bank item id: English answer, and a sentence for her in the reply language
 }
 
 export interface AuditEvent {
