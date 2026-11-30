@@ -154,8 +154,15 @@ function isOnly(text: string, words: string[]): boolean {
   });
 }
 
-/** "bas", or "nahi, bas itna hi hai": she has finished. */
-const isDone = (text: string) => isWhole(text.replace(/^\s*(nahi|nahin|no|नहीं|नही)[\s,.।]+/i, ''), FINISHED);
+/** English ways of saying it, often with more after: "that's all, you can proceed". */
+const DONE_IN_ENGLISH = ["that's all", "that's it", 'that is all', 'that is it', 'nothing else'];
+
+/** "bas", "nahi, bas itna hi hai", "that's all": she has finished. */
+function isDone(text: string): boolean {
+  const rest = text.replace(/^\s*(nahi|nahin|no|नहीं|नही)[\s,.।]+/i, '');
+  const t = normalise(rest);
+  return isWhole(rest, FINISHED) || (wordCount(rest) <= 7 && DONE_IN_ENGLISH.some((p) => t.startsWith(normalise(p))));
+}
 
 function command(text: string): 'pause' | 'repeat' | 'quit' | null {
   if (wordCount(text) > 4) return null;

@@ -94,11 +94,16 @@ function addsPlace(x: Symptom): boolean {
  */
 function recordOf(ai: AiResult | undefined, terms: GlossaryEntry[]): Symptom[] {
   const chief = terms.filter((t) => t.chief);
-  const main = (chief.length ? chief : terms).map((entry): Symptom => ({ name: entry.clinical_term, entry }));
+  const matches = (model: AiSymptom) => {
+    const read = new Set(extract(model.quote, ['discharge']).terms.map((h) => h.id));
+    return terms.filter((t) => t.clinical_term.toLowerCase() === model.clinical_term.toLowerCase() || read.has(t.id));
+  };
+  // A complaint the model reports belongs with the main ones, even if the list treats it as minor.
+  const reported = new Set((ai?.symptoms ?? []).flatMap((m) => matches(m)));
+  const main = (chief.length ? terms.filter((t) => t.chief || reported.has(t)) : terms).map((entry): Symptom => ({ name: entry.clinical_term, entry }));
   const added: Symptom[] = [];
   for (const model of ai?.symptoms ?? []) {
-    const read = new Set(extract(model.quote, ['discharge']).terms.map((h) => h.id));
-    const same = terms.filter((t) => t.clinical_term.toLowerCase() === model.clinical_term.toLowerCase() || read.has(t.id));
+    const same = matches(model);
     if (!same.length) {
       added.push({ name: model.clinical_term, model });
       continue;
@@ -106,8 +111,12 @@ function recordOf(ai: AiResult | undefined, terms: GlossaryEntry[]): Symptom[] {
     const mine = main.find((x) => !x.model && x.entry && same.includes(x.entry));
     if (!mine) continue;
     mine.model = model;
-    // A bare "pain" is little use to the doctor: say where.
-    if (mine.entry?.id === 'pain' && model.location) mine.name = `pain in the ${model.location.toLowerCase()}`;
+    // A bare "pain" is little use to the doctor: say where, or use the model's more exact name.
+    if (mine.entry?.clinical_term === 'pain') {
+      const exact = model.clinical_term.toLowerCase();
+      if (model.location) mine.name = `pain in the ${model.location.toLowerCase()}`;
+      else if (exact !== 'pain' && /pain|ache/.test(exact)) mine.name = exact;
+    }
   }
   // A bare "dard" said again later is the pain already listed, not a second one.
   const detailed = main.some((x) => x.model && x.entry?.module === 'pain' && x.entry.id !== 'pain');
@@ -173,10 +182,13 @@ export function derive(data: IntakeData): Derived {
   const fillers = new Map<string, GlossaryEntry[]>();
   for (const t of terms) for (const id of t.fills ?? []) fillers.set(id, [...(fillers.get(id) ?? []), t]);
   const hasChief = terms.some((t) => t.chief);
+  const ai = usableAi(data);
+  const symptoms = recordOf(ai, terms);
+  const inList = new Set(symptoms.map((x) => x.entry));
   for (const [id, entries] of fillers) {
     if (slots[id]?.status === 'covered' && !['D4', 'C9', 'U1', 'U2', 'F2'].includes(id)) continue;
     // With no chief complaint the first sentence already names these: no "Also" for them.
-    const nonChief = hasChief ? entries.filter((e) => !e.chief) : [];
+    const nonChief = hasChief ? entries.filter((e) => !e.chief && !inList.has(e)) : [];
     const says = nonChief.map((e) => sayOf(e, data.lang));
     const custom = HEALTH_FILLS_SAY[id];
     slots[id] = {
@@ -201,8 +213,6 @@ export function derive(data: IntakeData): Derived {
   }
 
   // Core items: what, since when, how bad.
-  const ai = usableAi(data);
-  const symptoms = recordOf(ai, terms);
   if (data.utterances.length && !terms.length) {
     // Her words are kept for the read-back to her; the doctor reads English only.
     slots.C1 ??= { status: 'covered', answer_en: NOT_UNDERSTOOD.problem, say: data.utterances[0], sayLang: 'any' };
@@ -241,12 +251,17 @@ export function derive(data: IntakeData): Derived {
     const unclear: string[] = Object.values(NOT_UNDERSTOOD);
     for (const [id, answer] of Object.entries(ai.slots)) {
       if (!BANK_BY_ID.has(id)) continue;
+      const rules = slots[id];
+      if (rules && !unclear.includes(rules.answer_en)) {
+        // The rules' answer stands. Their sentence is Hindi: another language gets the model's.
+        if (answer.say && data.lang !== 'hi' && rules.status === 'covered') slots[id] = { ...rules, say: answer.say, sayLang: 'reply' };
+        continue;
+      }
       // Marked, so the doctor knows which answers came from the model rather than the phrase list.
-      if (slots[id] && !unclear.includes(slots[id].answer_en)) continue;
       const marked = `${answer.answer} (AI)`;
       const label = BANK_BY_ID.get(id)?.label_en ?? id;
-      // Read back to her in her own words, so she approves exactly what the doctor is told.
-      slots[id] = { status: 'covered', answer_en: marked, sentence_en: `${label}: ${marked}.`, say: answer.quote, sayLang: 'any' };
+      // Read back in her language, so she approves what the doctor is told; else in her own words.
+      slots[id] = { status: 'covered', answer_en: marked, sentence_en: `${label}: ${marked}.`, say: answer.say ?? answer.quote, sayLang: answer.say ? 'reply' : 'any' };
     }
   }
 
@@ -342,9 +357,16 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
   const and = (script as { and: Record<string, string> }).and[lang];
   const per = perSymptom(d.symptoms);
   const timeOf = (x: Symptom) => (per.time && x.model?.since ? durationSay(x.model.since, lang) : '');
-  /** Her words already name the place, so they replace the phrase list's wording. */
-  const inHerWords = (x: Symptom) => addsPlace(x) && x.model?.location_said !== undefined && normalise(x.model.quote).includes(normalise(x.model.location_said));
-  const known = d.symptoms.flatMap((x) => (x.entry ? [{ ...x, said: inHerWords(x) && x.model ? x.model.quote : sayIn(x.entry) }] : []));
+  /** Without a name from the model: her words already name the place, so they replace the list's wording. */
+  const inHerWords = (x: Symptom) =>
+    addsPlace(x) && !x.model?.say && x.model?.location_said !== undefined && normalise(x.model.quote).includes(normalise(x.model.location_said));
+  /** The phrase list's wording where it has her language; otherwise the model's, never another language's. */
+  const wording = (x: Symptom & { entry: GlossaryEntry }) => {
+    // The Hindi wording is checked; elsewhere, or for a bare "pain", the model's is more exact.
+    const preferModel = lang !== 'hi' || !x.entry.say[lang] || x.entry.clinical_term === 'pain' || addsPlace(x);
+    return (preferModel ? x.model?.say : undefined) ?? sayIn(x.entry);
+  };
+  const known = d.symptoms.flatMap((x) => (x.entry ? [{ ...x, said: inHerWords(x) && x.model ? x.model.quote : wording({ ...x, entry: x.entry }) }] : []));
   // Complaints the list lacks are named with the model's everyday word, so she hears in her language
   // what the doctor is told. Without one, her own words are read back, with hers for how long.
   const named = d.symptoms.flatMap((x) => (!x.entry && x.model?.say ? [{ ...x, said: x.model.say }] : []));
@@ -391,13 +413,13 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
     if (!parts.some((p) => ` ${normalise(p)} `.includes(` ${normalise(said)} `))) parts.push(tpl.quoted.replace('{text}', said));
   };
   // A place she gave elsewhere is read back too: she approves what the doctor is told.
-  for (const x of known) if (addsPlace(x) && !inHerWords(x) && x.model?.location_said) quote(x.model.location_said);
+  for (const x of known) if (addsPlace(x) && !x.model?.say && !inHerWords(x) && x.model?.location_said) quote(x.model.location_said);
   for (const [id, slot] of orderedSlots(data, d)) {
     if (id === 'D1' && slot.answer_en === 'White' && saidWhite) continue;
     if (!slot.say || seen.has(slot.say)) continue;
     seen.add(slot.say);
     if (slot.sayLang === 'any') quote(slot.say);
-    else if (lang === 'hi') parts.push(slot.say);
+    else if (slot.sayLang === 'reply' || lang === 'hi') parts.push(slot.say);
   }
   if (!d.duration && d.slots.C2?.sentence_en && d.slots.C2.say) quote(d.slots.C2.say);
   const fresh = parts.map((p) => p.trim().replace(/[।.]$/, '')).filter(Boolean);
@@ -412,7 +434,7 @@ export function englishSummary(data: IntakeData, d: Derived = derive(data)): str
   const per = perSymptom(d.symptoms);
   const each = d.symptoms.map((x) => {
     // A name like "abdominal pain" already says where.
-    const showPlace = !x.entry || (addsPlace(x) && x.entry.id !== 'pain');
+    const showPlace = !x.entry || (addsPlace(x) && x.entry.clinical_term !== 'pain');
     const notes = [
       showPlace ? x.model?.location : undefined,
       per.bad && x.model?.severity ? lowerFirst(x.model.severity) : undefined,

@@ -4,6 +4,7 @@
 // symptom may not borrow another's place, time or severity. Anything that breaks "English for the
 // doctor" is dropped. The model writes no summaries: in testing its free text added facts she never said.
 import type { AiResult, AiSymptom } from '../shared/types';
+import script from './script.json';
 import { BANK_BY_ID, type Clause, type Lang, extract, hasAny, hasNegation, normalise, readSeverity, splitClauses } from './extract';
 
 // Devanagari, Bengali and Tamil blocks.
@@ -27,7 +28,7 @@ const LENGTH_OF_TIME = /\b(day|week|month|year)s?\b/i;
 /** Better or worse can only be read from words that speak of change. */
 const CHANGE = ['badh', 'zyada', 'jyada', 'kam', 'ghat', 'bigad', 'sudhar', 'theek ho', 'waisa', 'vaisa', 'same', 'utna', 'worse', 'better', 'बढ़', 'ज़्यादा', 'कम', 'घट', 'बिगड़', 'वैसा', 'उतना'];
 /** Words that speak of a length of time, including ones the rules cannot turn into a number. */
-const TIME = ['din', 'hafta', 'hafte', 'mahina', 'mahine', 'saal', 'baras', 'week', 'month', 'year', 'since', 'दिन', 'हफ्त', 'हफ़्त', 'महीन', 'साल'];
+const TIME = ['day', 'din', 'hafta', 'hafte', 'mahina', 'mahine', 'saal', 'baras', 'week', 'month', 'year', 'since', 'दिन', 'हफ्त', 'हफ़्त', 'महीन', 'साल'];
 const ENDS_SINCE = /(^| )(se|से)$/;
 const FEVER = ['bukhar', 'fever', 'बुखार', 'ताप', 'காய்ச்சல்', 'জ্বর'];
 const DIZZY = ['chakkar', 'behosh', 'dizz', 'faint', 'चक्कर', 'बेहोश'];
@@ -35,18 +36,19 @@ const URINE = ['peshab', 'pesab', 'urine', 'पेशाब', 'मूत्र',
 const LUMP = ['ganth', 'lump', 'sujan', 'गांठ', 'सूजन'];
 const PAIN = ['dard', 'dukh', 'pain', 'marod', 'chubh', 'दर्द', 'दुख', 'पेन', 'मरोड़', 'चुभ', 'வலி', 'ব্যথা'];
 /** Topics that count only when her words are about them. */
-const MUST_MENTION: Record<string, string[]> = { C5: CHANGE, P1: PAIN, P2: PAIN, F1: FEVER, F2: DIZZY, U1: URINE, U2: URINE, L1: LUMP, L2: LUMP };
+const AMOUNT = ['zyada', 'jyada', 'bahut', 'kam', 'thoda', 'lot', 'little', 'heavy', 'much', 'ज़्यादा', 'बहुत', 'कम', 'थोड़ा'];
+const REGULARITY = ['time', 'regular', 'der', 'late', 'टाइम', 'समय', 'देर', 'रेगुलर'];
+const MUST_MENTION: Record<string, string[]> = { C5: CHANGE, P1: PAIN, P2: PAIN, F1: FEVER, F2: DIZZY, U1: URINE, U2: URINE, L1: LUMP, L2: LUMP, D3: AMOUNT, M4: REGULARITY };
 /** Topics whose answer may be a length of time. */
 const ABOUT_TIME = ['F1', 'B2', 'C7', 'B7', 'B8'];
 /** Items the doctor reads as one of a few set answers. */
 const CHOICES: Record<string, string[]> = { C5: ['Getting worse', 'Getting better', 'About the same'] };
 /**
  * Never taken as a separate answer. What, since when, where and other symptoms come from the symptom
- * list, so nothing is said twice. How bad (C3), whether periods are regular (M4) and how much
- * discharge (D3) are left to the rules: in testing the model guessed them. It misfiled treatments
- * under C6.
+ * list, so nothing is said twice. How bad (C3) is read by the rules from her words: in testing the
+ * model guessed it. It misfiled treatments under C6.
  */
-export const NOT_FOR_MODEL = ['C1', 'C2', 'C3', 'C4', 'C6', 'C9', 'M4', 'D3'];
+export const NOT_FOR_MODEL = ['C1', 'C2', 'C3', 'C4', 'C6', 'C9'];
 
 /** The script each reply language is written in: letters, vowel signs and spaces only. */
 const IN_SCRIPT: Record<Lang, RegExp> = {
@@ -56,14 +58,40 @@ const IN_SCRIPT: Record<Lang, RegExp> = {
   bn: /^[\u0980-\u09E5\s'-]+$/,
 };
 
+const bare = (s: string) => s.normalize('NFD').replace(/\u093C/g, '').normalize('NFC');
+
+/** The model sometimes returns the whole sentence around the name: "आपको ... की तकलीफ़ है". */
+function withoutLead(given: string, lang: Lang): string {
+  const [before, after] = script.summary[lang].lead
+    .replace('{duration}', '')
+    .split('{symptoms}')
+    .map((part) => part.trim().split(' ').filter(Boolean));
+  const words = given.split(' ');
+  const inner = words.slice(before.length, words.length - after.length);
+  const wrapped = inner.length > 0 && bare(words.slice(0, before.length).join(' ')) === bare(before.join(' ')) && bare(words.slice(-after.length).join(' ')) === bare(after.join(' '));
+  return wrapped ? inner.join(' ') : given;
+}
+
 /**
  * The model's everyday name for a complaint, read back to her so she hears what the doctor is told
  * in her own language. Only a short name: in her script, with no length of time or how bad.
  */
 function everydayName(v: unknown, lang: Lang): string | undefined {
-  const name = text(v, 200);
+  const given = text(v, 200)?.replace(/[।.]+$/, '');
+  const name = given && withoutLead(given, lang);
   if (!name || name.length > 40 || name.split(' ').length > 6 || !IN_SCRIPT[lang].test(name)) return undefined;
   return extract(name).duration || readSeverity(name) ? undefined : name;
+}
+
+/**
+ * The model's sentence telling her what she said about a topic: short, in her script, and never
+ * adding a "not" her own words do not have.
+ */
+function replySentence(v: unknown, lang: Lang, quote: string): string | undefined {
+  const sentence = text(v, 200)?.replace(/[।.]+$/, '');
+  if (!sentence || sentence.length > 90 || sentence.split(' ').length > 16) return undefined;
+  if (!IN_SCRIPT[lang].test(sentence.replace(/[,।.\d]/g, ' '))) return undefined;
+  return hasNegation(sentence) && !hasNegation(quote) ? undefined : sentence;
 }
 
 /** `said` is what she said; `lang` is the language she is answered in. */
@@ -138,7 +166,7 @@ export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi'): 
     // Intimate (B) topics are left to the rules too.
     const item = BANK_BY_ID.get(id);
     if (!item || NOT_FOR_MODEL.includes(id) || item.privacy === 'B') continue;
-    const { answer: a, quote: q } = record(value);
+    const { answer: a, quote: q, say: spoken_ } = record(value);
     const quote = quoted(q);
     let answer = english(a, 120);
     if (!answer || !quote || NOTHING_SAID.test(answer)) continue;
@@ -153,7 +181,8 @@ export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi'): 
     if (!answer || (NEGATIVE.test(answer) && !hasNegation(quote))) continue;
     if (LENGTH_OF_TIME.test(answer) && !ABOUT_TIME.includes(id)) continue; // misfiled
     if (MUST_MENTION[id] && !hasAny(normalise(quote), MUST_MENTION[id])) continue;
-    out.slots[id] = { answer, quote };
+    const say = replySentence(spoken_, lang, quote);
+    out.slots[id] = { answer, quote, ...(say ? { say } : {}) };
   }
   return out;
 }

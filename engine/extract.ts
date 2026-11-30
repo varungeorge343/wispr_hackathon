@@ -55,7 +55,7 @@ export interface Slot {
   answer_en: string;
   sentence_en?: string;
   say?: string;
-  sayLang?: 'hi' | 'any';
+  sayLang?: 'hi' | 'any' | 'reply'; // 'reply': the model's sentence, already in her reply language
 }
 
 export type DurationUnit = 'day' | 'week' | 'month' | 'year';
@@ -152,7 +152,7 @@ function blank(text: string, start: number, length: number): string {
   return text.slice(0, start) + ' '.repeat(length) + text.slice(start + length);
 }
 
-const NEGATIONS = ['nahi', 'nahin', 'nai', 'na', 'नहीं', 'नही', 'ना', 'নেই', 'না', 'இல்லை', 'नाही', 'no', 'not'];
+const NEGATIONS = ['nahi', 'nahin', 'nai', 'na', 'नहीं', 'नही', 'ना', 'নেই', 'না', 'இல்லை', 'नाही', 'no', 'not', 'cannot', 'cant', 'never'];
 const NEG_SKIP = ['se', 'to', 'toh', 'bhi', 'hai', 'ka', 'ki', 'koi', 'से', 'तो', 'भी', 'है', 'का', 'की'];
 
 /** Is the word after position `end` a negation (skipping small particles)? */
@@ -378,9 +378,9 @@ export function readSeverity(text: string): Severity | undefined {
 type Rule = { phrases: string[]; answer_en: string; sentence_en: string; say: string };
 
 const SEVERITY: [Severity, string[]][] = [
-  ['Mild', ['thoda', 'thodi', 'thora', 'halka', 'halki', 'zara sa', 'थोड़ा', 'थोड़ी', 'हल्का', 'हल्की']],
+  ['Mild', ['thoda', 'thodi', 'thora', 'halka', 'halki', 'zara sa', 'mild', 'slight', 'थोड़ा', 'थोड़ी', 'हल्का', 'हल्की']],
   ['Moderate', ['beech wali', 'beech mein', 'theek thaak', 'madhyam', 'बीच वाली', 'ठीक ठाक']],
-  ['Severe', ['bahut', 'bohot', 'bahot', 'zyada', 'bardasht nahi', 'bahut tez', 'बहुत', 'ज़्यादा', 'खूब', 'सहन नहीं']],
+  ['Severe', ['bahut', 'bohot', 'bahot', 'zyada', 'bardasht nahi', 'bahut tez', 'very', 'severe', 'unbearable', 'too much', 'बहुत', 'ज़्यादा', 'खूब', 'सहन नहीं']],
 ];
 const SEVERITY_BLOCK = ['bahut din', 'bahut time', 'bahut samay', 'बहुत दिन', 'बहुत समय'];
 
@@ -562,7 +562,7 @@ export function flagReason(id: string): string {
 
 // ---------- intent helpers used by the machine ----------
 
-const YES = ['haan', 'han', 'ha', 'haa', 'ji', 'ji haan', 'haanji', 'hanji', 'yes', 'ok', 'okay', 'theek hai', 'thik hai', 'bilkul', 'bhej do', 'bhej dijiye', 'akeli hoon', 'akeli hu', 'sahi hai',
+const YES = ['haan', 'han', 'ha', 'haa', 'ji', 'ji haan', 'haanji', 'hanji', 'yes', 'yeah', 'yep', 'send it', 'go ahead', 'ok', 'okay', 'theek hai', 'thik hai', 'bilkul', 'bhej do', 'bhej dijiye', 'akeli hoon', 'akeli hu', 'sahi hai',
   'हाँ', 'हां', 'जी', 'जी हाँ', 'ठीक है', 'बिल्कुल', 'भेज दो', 'भेज दीजिए', 'अकेली हूँ', 'सही है',
   'ஆமா', 'ஆம்', 'சரி', 'হ্যাঁ', 'হাঁ', 'ঠিক আছে', 'हो', 'होय', 'बरोबर'];
 const NO = ['nahi', 'nahin', 'nai', 'na', 'no', 'mat bhejo', 'नहीं', 'नही', 'ना', 'மாட்டேன்', 'இல்லை', 'না', 'নেই', 'नाही', 'नको'];
