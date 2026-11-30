@@ -78,7 +78,7 @@
         <li>Checks she is alone, then listens through her pauses.</li>
         <li><strong>One short follow-up, not an interview:</strong> only what she has not said. She can skip it or talk over it.</li>
         <li><strong>Pauses for privacy</strong> on a clearly different voice in the room.</li>
-        <li>Reads the summary back. She corrects it by voice and consents before anything is sent.</li>
+        <li>Reads it back in her language, even if she mixed in English (with a key). She corrects and consents.</li>
         <li>Urgent symptoms get a same-day-care line. It never diagnoses.</li>
       </ul>
     </div>
@@ -125,7 +125,7 @@
     <tr><td>Understanding</td><td>Rules (phrase and red-flag lists). With an optional key, Sarvam-105B reads the whole conversation.</td><td>Privately hosted language model, dictionary first</td><td>Falls back to the rules automatically; unknown phrases show as "ask her".</td></tr>
     <tr><td>Hosting</td><td>One Docker container, in-memory, no keys</td><td>Closed cloud in India, encrypted at rest, no logging of content</td><td>Small footprint; briefs live for hours, not years.</td></tr>
   </table>
-  <p style="margin:14px 0 0;font-size:18px">Starts with <strong>no API keys</strong>. With a key, her voice and words go to Sarvam's hosted API (demo only). Production never sends health speech to a shared public AI service.</p>
+  <p style="margin:14px 0 0;font-size:18px">Starts with <strong>no API keys</strong>. With a key, her voice and words go to Sarvam's hosted API (demo only). If a call fails, the app falls back to the browser and rules. Production never sends health speech to a shared public AI service.</p>
   <div class="foot"><span>Dependencies</span><span>4</span></div>
 </section>
 
@@ -134,14 +134,14 @@
   <h2>What works without a key, what a key adds, and what is still limited</h2>
   <table>
     <tr><th>Feature</th><th>No key (default)</th><th>With a key (video)</th><th>Production</th></tr>
-    <tr><td><strong>Understanding her</strong></td><td>Listed phrases, including one-letter mishearings.</td><td>Free wording too: each complaint once, with its place and duration.</td><td>Privately hosted model.</td></tr>
-    <tr><td><strong>Summaries</strong></td><td>Written by the app from templates.</td><td>Still written by the app: model-written text invented facts in our testing.</td><td>Model wording only after clinical evaluation.</td></tr>
+    <tr><td><strong>Understanding her</strong></td><td>Listed phrases, including one-letter mishearings.</td><td>Free and mixed wording, each complaint once, read back in her language.</td><td>Privately hosted model.</td></tr>
+    <tr><td><strong>Summaries</strong></td><td>Written by the app from templates.</td><td>Assembled by the app; the model gives short phrases in her language.</td><td>Model wording only after clinical evaluation.</td></tr>
     <tr><td><strong>Follow-up</strong></td><td>One question: the two most useful gaps.</td><td>Same.</td><td>Chosen from what she said.</td></tr>
-    <tr><td><strong>Listening and voice</strong></td><td>Browser speech: Chrome or Edge, audio goes to Google.</td><td>Sarvam listens and speaks; audio goes to Sarvam and Google.</td><td>Sarvam or AI4Bharat speech, hosted privately.</td></tr>
+    <tr><td><strong>Listening and voice</strong></td><td>Chrome or Edge; audio goes to Google. By voice, switches Hindi and Marathi only.</td><td>Sarvam listens, speaks and detects four languages. Audio also goes to Sarvam.</td><td>Sarvam or AI4Bharat speech, hosted privately.</td></tr>
     <tr><td><strong>Another voice</strong></td><td>Pitch and loudness. Similar voices and talking over her are mostly missed.</td><td>Same.</td><td>Speaker-recognition model; overlap stays hard.</td></tr>
     <tr><td><strong>Clinical checks</strong></td><td>Phrase list and question bank not validated.</td><td>Model findings not validated either.</td><td>Clinician and native-speaker review.</td></tr>
   </table>
-  <p style="margin:2px 0 0;font-size:18px;line-height:1.3"><strong>The demo video uses the optional API key.</strong> <code>docker compose up</code> without it works differently: it runs on rules and understands less. Add <code>SARVAM_API_KEY</code> to <code>.env</code> to match the video. Neither mode is clinically validated.</p>
+  <p style="margin:2px 0 0;font-size:18px;line-height:1.3"><strong>The demo video uses the optional API key.</strong> <code>docker compose up</code> without it works differently: it runs on rules and understands less. Add <code>SARVAM_API_KEY</code> to <code>.env</code> to match the video. Neither is clinically validated or tested with native speakers of every language.</p>
   <div class="foot"><span>Dependencies</span><span>5</span></div>
 </section>
 

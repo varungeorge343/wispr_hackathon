@@ -21,7 +21,7 @@ describe('listening through Sarvam', () => {
     const [url, init] = call(send);
     expect(url).toBe('https://api.sarvam.ai/speech-to-text');
     const form = init.body as FormData;
-    expect([form.get('model'), form.get('mode'), form.get('language_code')]).toEqual(['saaras:v4', 'transcribe', 'unknown']);
+    expect([form.get('model'), form.get('mode'), form.get('language_code')]).toEqual(['saaras:v4', 'codemix', 'unknown']);
     expect((form.get('file') as File).type).toBe('audio/webm');
     expect((init.headers as Record<string, string>)['api-subscription-key']).toBe('test-key');
   });
@@ -33,7 +33,9 @@ describe('listening through Sarvam', () => {
   });
 
   it('falls back for another language, bad input and service errors', async () => {
-    const other = createSpeech(json({ transcript: 'hello', language_code: 'en-IN' }));
+    const english = createSpeech(json({ transcript: "That's all.", language_code: 'en-IN' }));
+    expect(await english.transcribe(AUDIO, 'audio/webm', 'auto', KEY)).toEqual({ code: 200, body: { text: "That's all.", lang: null } });
+    const other = createSpeech(json({ transcript: 'bonjour', language_code: 'fr-FR' }));
     expect((await other.transcribe(AUDIO, 'audio/webm', 'auto', KEY)).code).toBe(422);
     const speech = createSpeech(json({}, 500));
     expect((await speech.transcribe(Buffer.alloc(0), 'audio/webm', 'auto', KEY)).code).toBe(400);

@@ -40,9 +40,9 @@ How the model is kept honest:
 
 - It returns **one record** of the conversation. Each part must quote her own words, or it is dropped.
 - The rules read durations and severity from those words, and one complaint cannot borrow another's place, duration or severity.
-- The **app writes both summaries** from the record. The model writes none: in testing, its free text added facts nobody had said.
-- For a complaint our lists lack, the model also gives its **everyday name in her language** (checked for script and length), so a mixed Hindi and English sentence is read back in Hindi and she approves what the doctor is told. Without one, her own clause is quoted.
-- Complaints our lists lack are marked **Confirm** and **(AI)**, as are its other answers. It never raises or clears an urgent warning.
+- The **app assembles both summaries** from the record with its own sentence templates. It never lets the model write a summary: in testing, free-written text added facts nobody had said.
+- So that she hears everything in her own language, even when she mixes in English, the model supplies two kinds of short text that are read back: an **everyday name** for each complaint, and **one sentence for each other answer**. Each is checked for script and length, may not add a "not", and she hears it before anything is sent. Without it, her own words are quoted.
+- With a key the model's record is read first; the phrase list adds any complaint it missed, and keeps its own wording where it understood her. Findings the list lacks are marked **Confirm** and **(AI)**. The model never raises or clears an urgent warning.
 - If the service fails or is slow, the app carries on with the rules.
 
 Without Docker (Node 22+):

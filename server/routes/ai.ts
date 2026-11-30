@@ -35,21 +35,23 @@ function prompt(known: string[], lang: Lang): string {
   const name = NAMES[lang];
   // The sentence her read-back is built from, so the model's names fit into it.
   const sentence = script.summary[lang].lead.replace('{duration}', '').replace('{symptoms}', '___');
-  return `You turn what a patient in an Indian women's health clinic said before her appointment (Hindi, Hinglish, Tamil, Bengali or Marathi) into one record. Never diagnose, never add facts.
-Her utterances are in order, separated by " | ". Read all of them first. A later utterance corrects an earlier one.
+  return `You turn what a patient in an Indian women's health clinic said before her appointment into one record. She speaks Hindi, Tamil, Bengali or Marathi, often mixed with English. Never diagnose, never add facts.
+Her utterances are in order, separated by " | ". A later utterance corrects an earlier one.
+First read the whole conversation, sentence by sentence and in both languages. Every complaint and every answer to a topic below that she states must be in the record; anything she did not say is left out.
 - symptoms: every complaint she says she HAS, each exactly once, even if she mentions it several times. Look for all of them, including ones worded with "not", such as not being able to sleep or eat. Not treatments, not symptoms she says she does not have, not whether it is getting worse. For each:
   clinical_term: English medical wording, never empty. If she says where it hurts, name it ("abdominal pain", not "pain").
   quote: her shortest words that name this complaint, including any "not" or "cannot" that belongs to it. her_phrase: those words in Latin letters.
-  say: the everyday ${name} words a patient would use for this complaint, in ${name} script, 1 to 5 words, with no time and not how bad, reading correctly in the blank of "${sentence}"${lang === 'hi' ? ' (for example "सिर दर्द" or "नींद न आने")' : ''}. If she spoke English, translate it into ${name}. Keep the meaning: what she cannot do stays "cannot".
+  say: the everyday ${name} words a patient would use for this complaint, in ${name} script, 1 to 5 words, with no time and not how bad, reading correctly in the blank of "${sentence}": give only the words for the blank, never the sentence around them${lang === 'hi' ? ' (for example "सिर दर्द" or "नींद न आने")' : ''}. If she spoke English, translate it into ${name}. Keep the meaning: what she cannot do stays "cannot".
   location: where THIS complaint is, in English, and location_quote: her words saying so.
   since_quote: her words for how long THIS complaint has lasted. severity_quote: her words for how bad THIS complaint is.
   Use "" for anything she did not say about it. Never give one complaint another's place, time or severity.
 - slots: one entry for each topic below that she actually spoke about, and no others: never an entry with an empty answer. answer is short English saying what she said (for treatment, name the treatment), never the topic's name. "C5" answers only Getting worse, Getting better or About the same. Never answer "No" unless she said no.
+  say: one short sentence in ${name}, in ${name} script, telling her back what she said about this topic, spoken to her${lang === 'hi' ? ' (starting "आपने" or "आप")' : ''}. Translate any English. Add nothing she did not say.
 State only what she says directly: do not work out how severe it is, whether periods are regular, or any diagnosis.
 Every quote is copied exactly from her utterances: the same words, in the same order and script, with nothing left out.
 Topics: ${ids.join('; ')}.
 Names already used for complaints she mentioned: ${JSON.stringify(known)}. When a complaint is one of these, use exactly that name.
-Reply with only this JSON: {"symptoms": [{"clinical_term": "", "quote": "", "her_phrase": "", "say": "", "location": "", "location_quote": "", "since_quote": "", "severity_quote": ""}], "slots": [{"id": "", "quote": "", "answer": ""}]}`;
+Reply with only this JSON: {"symptoms": [{"clinical_term": "", "quote": "", "her_phrase": "", "say": "", "location": "", "location_quote": "", "since_quote": "", "severity_quote": ""}], "slots": [{"id": "", "quote": "", "answer": "", "say": ""}]}`;
 }
 
 const str = { type: 'string' } as const;
@@ -60,7 +62,7 @@ const SCHEMA = object({
     type: 'array',
     items: object({ clinical_term: { type: 'string', minLength: 1 }, quote: str, her_phrase: str, say: str, location: str, location_quote: str, since_quote: str, severity_quote: str }),
   },
-  slots: { type: 'array', items: object({ id: { type: 'string', enum: ASKABLE.map((i) => i.id) }, quote: str, answer: str }) },
+  slots: { type: 'array', items: object({ id: { type: 'string', enum: ASKABLE.map((i) => i.id) }, quote: str, answer: str, say: str }) },
 });
 
 function parse(content: string): Record<string, unknown> {
@@ -106,7 +108,7 @@ export function createExtractor(send: Send = fetch) {
           model: model(env),
           temperature: 0.1,
           reasoning_effort: null, // reasoning is on by default and too slow for a spoken conversation
-          max_tokens: 1500,
+          max_tokens: 2000,
           stop: ['\t\t\t\t', '\n\n\n\n'], // the enforced shape can get stuck writing blank space
           response_format: format,
           messages: [
@@ -194,7 +196,7 @@ export function createSpeech(send: Send = fetch, now: () => number = Date.now) {
       const form = new FormData();
       form.set('file', new File([new Uint8Array(audio)], `speech.${type.split('/')[1] ?? 'webm'}`, { type }));
       form.set('model', 'saaras:v4');
-      form.set('mode', 'transcribe');
+      form.set('mode', 'codemix'); // English words stay in English letters, the rest in her script
       form.set('language_code', lang === 'auto' ? 'unknown' : CODES[lang as Lang]);
       try {
         const res = await send(`${SPEECH_URL}/speech-to-text`, { method: 'POST', signal: AbortSignal.timeout(SPEECH_TIMEOUT_MS), headers: { 'api-subscription-key': apiKey }, body: form });
@@ -202,9 +204,10 @@ export function createSpeech(send: Send = fetch, now: () => number = Date.now) {
         const reply = (await res.json()) as { transcript?: unknown; language_code?: unknown };
         if (typeof reply.transcript !== 'string') throw new Error('no transcript');
         const heard = typeof reply.language_code === 'string' ? reply.language_code.slice(0, 2) : undefined;
-        // A language the app cannot answer in: the browser's text is used instead.
-        if (heard && !isLang(heard)) return { code: 422, body: { error: 'other language', fallback: true } };
-        return { code: 200, body: { text: reply.transcript.trim(), lang: heard ?? null } };
+        // A language the app cannot answer in: the browser's text is used instead. An English reply is
+        // kept, and the conversation stays in the language it is in.
+        if (heard && !isLang(heard) && heard !== 'en') return { code: 422, body: { error: 'other language', fallback: true } };
+        return { code: 200, body: { text: reply.transcript.trim(), lang: isLang(heard) ? heard : null } };
       } catch (e) {
         failed('Listening', e);
         return DOWN;
