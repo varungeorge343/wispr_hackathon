@@ -73,6 +73,7 @@ export interface AiSymptom {
   location?: string; // English
   location_said?: string; // her words for the place
   since?: { n: string; unit: 'day' | 'week' | 'month' | 'year' }; // read by the rules from her words
+  since_said?: string; // her words for how long; kept even when the rules cannot read them
   severity?: 'Severe' | 'Moderate' | 'Mild'; // read by the rules from her words
 }
 
