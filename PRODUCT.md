@@ -15,14 +15,14 @@ web
 A voice-only pre-consultation intake inside a hospital app. She speaks, is asked one short follow-up about what is still missing, hears a summary in her language, and consents. Her doctor gets a 15-second English brief near the appointment, deleted after the consultation. It never diagnoses. Success: she says what she came to say, and the doctor starts from it instead of re-asking.
 
 ## Positioning
-One short follow-up instead of an interview (never asks what she has said), everyday phrases mapped to clinical terms with uncertainty marked, a privacy pause when someone comes in, and a brief that exists only for one doctor, only near the visit.
+One short follow-up instead of an interview (never asks what she has said), everyday phrases mapped to clinical terms with uncertainty marked, a privacy pause when a different voice is heard, and a brief that exists only for one doctor, only near the visit.
 
 ## Operating Context
 Patient: a phone in her home, ideally alone, possibly with family nearby. Doctor: a desktop or tablet in a busy OPD, the schedule open all day. Demo: a laptop with the Patient, Doctor and Demo panel views side by side, recorded on video.
 
 ## Capabilities and Constraints
 - Patient screen: a waveform and one button, no words. Demo aids (typed input, simulate second voice, sample brief, switches, voice-check readings, captions, the scripted flow) sit beside it, outside the phone.
-- Conversation: waits through pauses; one follow-up on the two most useful gaps, then "anything more?" once; she can interrupt, except during the greeting, urgent line, consent question and closing lines; a greeting or a clearly different voice pauses it.
+- Conversation: waits through pauses; one follow-up on the two most useful gaps, then "anything more?" once; she can interrupt, except during the greeting, urgent line, consent question and closing lines; a clearly different voice pauses it.
 - Doctor brief in three zones: headline with since when, how bad and course; her words mapped to clinical terms beside what to confirm and ask; history table. Then copy note, helpful yes/no, End consultation. English only. Never shows that something was removed.
 - Optional model (Sarvam) when a key is set: reads the whole conversation into one record that quotes her (each complaint once, with place, duration, severity); the app writes the summaries from it. New findings are marked for confirmation. Production would host it privately.
 - React + Vite + plain CSS, one CSS file per view folder, no new packages. `web/index.html` and `App.tsx` are frozen.

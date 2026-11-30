@@ -34,7 +34,6 @@ Status as of 29 Nov 2026. ✅ done and verified · 🟡 done, needs a human chec
 | 14b | Second-voice button + typed input beside the patient screen      | ✅     | Demo aids panel, with the scripted flow                                                                                                              |
 | 15  | Withdraw / add later before unlock                               | ✅     | Machine and store tests                                                                                                                              |
 | +   | **Added:** she can interrupt the app                       | 🟡     | Browser run with a fake recogniser; needs a test on real speakers. Consent safety covered by tests                                                   |
-| +   | **Added:** a greeting ("namaste") pauses                   | 🟡     | Tests + fake recogniser; needs a real voice                                                                                                          |
 | +   | **Added:** doctor reads English only                       | ✅     | Test: no Devanagari in the summary or any answer                                                                                                     |
 
 ### Added on 30 Nov
@@ -101,11 +100,11 @@ Status as of 29 Nov 2026. ✅ done and verified · 🟡 done, needs a human chec
 | Run | What to do | Passes if | Result |
 | --- | ---------- | --------- | ------ |
 | **1. Normal flow and correction** (A, G) | Speak every line under **Follow this flow**. Set the clock to 4:21, open the brief, then **End consultation** | The duration changes to 2 months, the brief is in English, and it disappears at the end | ⬜ |
-| **2. Interrupting and privacy** (D) | Answer the open question alone for 5 seconds or more. Talk over the follow-up. At "anything more?", the second person says "namaste". Tap to resume, stay silent, and let them talk normally | The app stops when talked over, pauses on "namaste", and pauses again on their voice | ⬜ |
+| **2. Interrupting and privacy** (D) | Answer the open question alone for 5 seconds or more. Talk over the follow-up. At "anything more?", stay silent and let the second person talk normally. Tap to resume | The app stops when talked over and pauses on their voice | ⬜ |
 | **3. Urgent symptom** (F) | `haan` → `bahut zyada khoon aa raha hai aur chakkar aate hain` → `bas` three times → `haan`. Open the brief at 4:21 | The same-day-care line is spoken and the doctor sees the red banner | ⬜ |
 | **4. Withdraw** | Send an intake (`haan` → the problem → `bas` three times → `haan`). Before 4:20, tap the mic and say `wapas lo` | The doctor's badge disappears | ⬜ |
 
-**If a run fails:** note the run number, the captions, and for a voice-pause failure the **Others** reading. If speech is misheard, retry the line once, or type it to see whether only the listening failed. If the second person's voice does not pause the app but "namaste" and **Simulate second voice** do, run 2 can still pass: do not show voice detection in the video, and keep it listed as a limit.
+**If a run fails:** note the run number, the captions, and for a voice-pause failure the **Others** reading. If speech is misheard, retry the line once, or type it to see whether only the listening failed. If the second person's voice does not pause the app but **Simulate second voice** does, run 2 can still pass: do not show voice detection in the video, and keep it listed as a limit.
 
 After `demo-ready`, only bug fixes.
 

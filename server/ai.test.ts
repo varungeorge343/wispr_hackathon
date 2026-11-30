@@ -10,7 +10,7 @@ describe('AI helper', () => {
     expect(aiCapabilities({})).toEqual({ mode: 'zero-key' });
     expect(aiCapabilities({ SARVAM_API_KEY: '' })).toEqual({ mode: 'zero-key' });
     expect(aiCapabilities({ SARVAM_API_KEY: 'your_sarvam_api_key_here' })).toEqual({ mode: 'zero-key' });
-    expect(aiCapabilities(KEY)).toEqual({ mode: 'ai', model: 'sarvam-105b' });
+    expect(aiCapabilities(KEY)).toEqual({ mode: 'ai', model: 'sarvam-105b-conversations' });
   });
 
   it('answers "key not set" and calls nothing without a key', async () => {
@@ -28,7 +28,7 @@ describe('AI helper', () => {
     const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://api.sarvam.ai/v1/chat/completions');
     expect((init.headers as Record<string, string>)['api-subscription-key']).toBe('test-key');
-    expect(JSON.parse(init.body as string).model).toBe('sarvam-105b');
+    expect(JSON.parse(init.body as string).model).toBe('sarvam-105b-conversations');
   });
 
   it('asks for the exact reply shape and reads the record', async () => {

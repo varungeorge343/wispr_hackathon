@@ -19,7 +19,7 @@ function key(env: Env): string | undefined {
   const k = env.SARVAM_API_KEY?.trim();
   return k && !k.startsWith('your_') ? k : undefined;
 }
-const model = (env: Env) => env.LLM_MODEL?.trim() || 'sarvam-105b';
+const model = (env: Env) => env.LLM_MODEL?.trim() || 'sarvam-105b-conversations';
 
 export function aiCapabilities(env: Env = process.env): AiCapabilities {
   return key(env) ? { mode: 'ai', model: model(env) } : { mode: 'zero-key' };

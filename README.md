@@ -12,6 +12,8 @@ docker compose up --build
 
 Open **http://localhost:3000** in **Chrome or Edge**. No keys and no `.env` file are needed.
 
+**The demo video uses the optional API key.** Started without it, the app runs the same screens on rules only and understands less, so its summaries differ from the video's. See below to turn the key on.
+
 ### Optional: AI understanding
 
 **A key makes the app noticeably better at understanding free speech.** Both modes run the same screens and the same safety rules.
@@ -27,7 +29,7 @@ An example from a real run (the model's wording can vary). She says: *"दो �
 | Mode | What the doctor reads |
 |---|---|
 | Zero-key | For 2 weeks: pain, severe. |
-| AI | For 2 weeks: pain in the low back (severe) and insomnia (AI). Treatment tried: hot water fomentation (AI). |
+| AI | For 2 weeks: pain in the lower back (severe) and insomnia (AI). Treatment tried: hot water fomentation at home (AI). |
 
 To turn AI on, copy `.env.example` to `.env`, set `SARVAM_API_KEY`, and run `docker compose up --build` again. `LLM_BASE_URL` and `LLM_MODEL` can point at another OpenAI-style endpoint, such as a privately hosted model in production. The startup log and the Patient screen's demo aids show which mode is on, and in AI mode the captions show the record.
 
@@ -83,7 +85,7 @@ Choose **End consultation**. The brief is gone (the API returns 404).
 - **Waiting:** pauses are fine. After about 6 seconds of quiet it moves on (after the first answer it asks "Anything else?" once). `bas` moves on at once. Before she says anything it offers a gentle line at 8 s, an offer to repeat at 20 s, and pauses at 45 s.
 - **One follow-up:** the two most useful topics she has not covered (since when and how bad first, then the complaint's own details), never an intimate topic. Then "Anything more?" once. `soch leti hoon` makes it wait silently for two minutes.
 - **Interrupting:** she can talk over the app. The greeting, the urgent warning, the consent question and the closing lines always finish, and a "haan" spoken over the summary does not send it.
-- **Pausing for privacy:** a clearly different voice, or a greeting such as `namaste`, `namaskar` or `pranam`, pauses the intake. Greetings are ignored at the opening "are you alone?" question. Tapping the button or saying `ruko` also pauses; tapping again resumes.
+- **Pausing for privacy:** a clearly different voice in the room pauses the intake. Tapping the button or saying `ruko` also pauses; tapping again resumes.
 - **Sound cues:** a soft sound when it is her turn, on a pause, and when the summary is sent. Can be switched off.
 - **Language:** the start follows her location; if she answers in another of the four languages, the replies switch.
 - **Other commands:** `dobara` (repeat), `band karo` (discard everything).
