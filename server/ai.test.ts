@@ -34,14 +34,14 @@ describe('AI helper', () => {
   it('asks for the exact reply shape and reads the record', async () => {
     const send = reply('{"symptoms":[{"clinical_term":"itching","quote":"khujli","since_quote":"teen din se"}],"slots":[{"id":"C7","answer":"Applied oil","quote":"khujli hai"}]}');
     const r = await createExtractor(send)(BODY, KEY);
-    expect(r.body).toMatchObject({ result: { symptoms: [{ since: { n: '3', unit: 'day' } }], slots: { C7: { answer: 'Applied oil' } } } });
+    expect(r.body).toMatchObject({ result: { symptoms: [{ since: { n: '3', unit: 'day' } }], slots: {} } });
     const [, init] = send.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(init.body as string).response_format.type).toBe('json_schema');
   });
 
   it('refuses malformed or oversized requests', async () => {
     const extract = createExtractor(reply('{}'));
-    for (const body of [null, {}, { utterances: [], lang: 'hi' }, { utterances: ['x'], lang: 'fr' }, { utterances: ['x'.repeat(3000)], lang: 'hi' }]) {
+    for (const body of [null, {}, { utterances: [], lang: 'hi' }, { utterances: ['x'], lang: 'fr' }, { utterances: ['x'.repeat(80_001)], lang: 'hi' }]) {
       expect((await extract(body, KEY)).code).toBe(400);
     }
   });

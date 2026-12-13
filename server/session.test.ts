@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import script from '../engine/script.json';
 import mockBrief from '../shared/mockBrief.json';
 import type { BriefInput } from '../shared/types';
 import { createExtractor, createSpeech } from './routes/ai';
@@ -92,7 +93,7 @@ describe('the app voice', () => {
   it('keeps a fixed line after the first time, so it plays at once and costs nothing again', async () => {
     const send = audio();
     const speech = createSpeech(send);
-    const line = { text: 'एक पल।', lang: 'hi' };
+    const line = { text: script.lines.anything_else.hi, lang: 'hi' };
     expect((await speech.speak(line, KEY)).code).toBe(200);
     expect((await speech.speak(line, KEY)).code).toBe(200);
     expect(send).toHaveBeenCalledTimes(1);

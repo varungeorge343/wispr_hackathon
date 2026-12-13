@@ -15,8 +15,7 @@ import { sessionOf } from '../store';
 type Env = Record<string, string | undefined>;
 type Send = (url: string, init: RequestInit) => Promise<Response>;
 
-const MAX_UTTERANCES = 40;
-const MAX_CHARS = 2000;
+import { STORY_CHARS, validStory } from '../story';
 const PER_MINUTE = 30;
 /** Per browser, so one tester cannot use up everyone's allowance. */
 const PER_SESSION_MINUTE = 10;
@@ -99,7 +98,7 @@ function parse(content: string): Record<string, unknown> {
 /** The English of her utterances, by index, if it came in the same shape: text or null for each. Anything else is ignored. */
 function englishOf(v: unknown, length: number): (string | null)[] {
   if (!Array.isArray(v) || v.length !== length) return [];
-  return v.map((x) => (typeof x === 'string' && x.length <= MAX_CHARS ? x : null));
+  return v.map((x) => (typeof x === 'string' && x.length <= STORY_CHARS ? x : null));
 }
 
 export function createExtractor(send: Send = fetch) {
@@ -113,10 +112,7 @@ export function createExtractor(send: Send = fetch) {
 
     const { utterances, lang, known, english } = (body ?? {}) as { utterances?: unknown; lang?: unknown; known?: unknown; english?: unknown };
     const valid =
-      Array.isArray(utterances) &&
-      utterances.length > 0 &&
-      utterances.length <= MAX_UTTERANCES &&
-      utterances.every((u) => typeof u === 'string' && u.length <= MAX_CHARS) &&
+      validStory(utterances) &&
       typeof lang === 'string' &&
       Boolean(languageOf(lang));
     if (!valid) return { code: 400, body: { error: 'bad request' } };

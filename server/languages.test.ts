@@ -239,7 +239,7 @@ describe('what a short reply meant', () => {
       await createIntent(send)({ text: 'x', kind, lang: 'hi' }, KEY);
       return body(send).response_format.json_schema.schema.properties.intent.enum as string[];
     };
-    expect(await choices('confirm')).toEqual(['yes', 'no', 'remove', 'correction', 'repeat', 'pause', 'quit']);
+    expect(await choices('confirm')).toEqual(['unclear', 'yes', 'no', 'remove', 'correction', 'repeat', 'pause', 'quit']);
     expect(await choices('menu')).toEqual(['withdraw', 'add', 'unclear']);
     expect(await choices('answer')).toContain('done');
   });
@@ -331,7 +331,7 @@ describe('what the model read of her story', () => {
     expect(r).toEqual({ code: 200, body: { result: { modules: ['fever'], covered: ['C2'], flags: [] } } });
     const req = body(send);
     const props = req.response_format.json_schema.schema.properties;
-    expect(Object.keys(props)).toEqual(['modules', 'covered', 'flags']);
+    expect(Object.keys(props)).toEqual(['modules', 'covered']);
     expect(props.modules.items.enum).toEqual(MODULES);
     expect(props.covered.items.enum).toEqual(TOPIC_IDS);
     expect(req.max_tokens).toBeLessThanOrEqual(150);
@@ -349,7 +349,7 @@ describe('what the model read of her story', () => {
 
   it('drops any id that is not on the lists, whatever the model said', async () => {
     const r = await createUnderstand(replying({ modules: ['fever', 'spleen'], covered: ['C2', 'ZZ9', 'S1'], flags: ['fainting', 'made_up'] }))(STORY, KEY);
-    expect(r.body).toEqual({ result: { modules: ['fever'], covered: ['C2'], flags: ['fainting'] } });
+    expect(r.body).toEqual({ result: { modules: ['fever'], covered: ['C2'], flags: [] } });
   });
 
   it('refuses bad requests, and says so when the service fails or the reply cannot be read', async () => {

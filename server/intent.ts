@@ -13,7 +13,7 @@ export const INTENT_CHOICES = {
   // While she is telling it, or after a follow-up, or after "anything else?"
   answer: ['answer', 'done', 'nothing', 'think', 'yes', 'repeat', 'pause', 'quit'],
   // After the summary is read back: "shall I send it?" or "what should I change?"
-  confirm: ['yes', 'no', 'remove', 'correction', 'repeat', 'pause', 'quit'],
+  confirm: ['unclear', 'yes', 'no', 'remove', 'correction', 'repeat', 'pause', 'quit'],
   // "Do you want to take it back, or add something?"
   menu: ['withdraw', 'add', 'unclear'],
 } as const;
@@ -57,7 +57,7 @@ const MEANING: Record<string, string> = {
 };
 
 /** Yes and no in many of the languages, so a bare one is read as the answer it is. */
-const YES_NO_HINT = `Yes is said: haan, हाँ, అవును (avunu), ಹೌದು (houdu), ஆம் or ஆமாம், അതെ (athe), હા, ਹਾਂ, হ্যাঁ, ହଁ, جی ہاں, ok, yes. No is said: nahi, नहीं, లేదు (ledu), ಇಲ್ಲ (illa), இல்லை, ഇല്ല, ના, ਨਹੀਂ, না, ନା, نہیں, no.`;
+const YES_NO_HINT = `Yes is said: haan, हाँ, అవును (avunu), ಹೌದು (houdu), ஆம் or ஆமாம், അതെ (athe), હા, ਹਾਂ, হ্যাঁ, ହଁ, جی ہاں, yes. No is said: nahi, नहीं, లేదు (ledu), ಇಲ್ಲ (illa), இல்லை, ഇല്ല, ના, ਨਹੀਂ, না, ନା, نہیں, no.`;
 
 /** The first question's answers mean something of their own, so they are told apart from the others'. */
 const GREETING_MEANING: Record<string, string> = {
@@ -81,6 +81,7 @@ function prompt(kind: IntentKind, langName: string): string {
 Decide what she meant, by meaning and not by exact words. Choose exactly one:
 ${choices.map((c) => `- ${c}: ${(kind === 'greeting' ? GREETING_MEANING : MEANING)[c]}`).join('\n')}
 ${YES_NO_HINT}
+${kind === 'confirm' ? 'Only an affirmative reply to the send question can authorize sharing. A question, polite acknowledgement, or statement about being alone is unclear. A change must be read back first.' : ''}
 A short yes or no is a real answer to a yes or no question. Use "unclear" only when her reply has nothing to do with the question. Never guess a symptom or a fact.${kind === 'greeting' ? `\n${GREETING_EXAMPLES}` : ''}
 Reply with only this JSON and nothing else, with no explanation: {"intent": "<one of the above>"}`;
 }

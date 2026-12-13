@@ -442,7 +442,7 @@ Without a `SARVAM_API_KEY`, everything above runs on the rules. With a key, two 
 ### 7.1 Understanding: `POST /api/ai/extract`
 
 - Sent once, just before the read-back, with all utterances (`enrich` effect). Limits: 40 utterances, 2,000 characters each, 30 requests a minute for the whole link and 10 per browser.
-- While it waits, she hears `one_moment` ("एक पल।", just "one moment"). The server allows 10 s for both tries together, and the page gives up at 11 s. After that the rules write the summary, so she never waits in silence.
+- The app waits quietly while the model reads. If the request times out, the rules supply the summary.
 - The model is asked for a strict JSON shape (`SCHEMA` in [server/routes/ai.ts](../server/routes/ai.ts#L60)): symptoms (with `clinical_term`, `quote`, `her_phrase`, `location`, `since_quote`, `severity_quote`) and slots (one per topic she spoke about).
 - If the strict shape fails, the request is retried once as plain `json_object`. If that fails too, the response is 502 with `fallback: true`, and the page uses the rules.
 - The reply goes through `cleanAiResult()` in [engine/ai.ts](../engine/ai.ts), which checks it against her utterances before the summary is built.
@@ -467,7 +467,7 @@ Without a key, the browser's Web Speech API does both (`voice.ts`). Chrome sends
 
 1. The first **20 voiced frames** (about 2 s at 10 per second) set her pitch and loudness (median).
 2. After that, each frame is "other" when it is at least **25%** as loud as her and its pitch differs by over **30%**.
-3. **8 of the last 30** frames being "other" triggers `secondVoice`. The engine stops and speaks nothing until she taps or says `ruko`.
+3. **8 of the last 30** frames being "other" triggers `secondVoice`. Automatic pausing on this event is temporarily disabled. She can still tap or say `ruko` to pause.
 
 It does not catch a similar voice, a quieter voice, or someone entering silently. Its limits are listed in the README.
 

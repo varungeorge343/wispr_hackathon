@@ -18,7 +18,7 @@ A voice-only pre-consultation intake inside a hospital app. She speaks, is asked
 After the visit: the doctor dictates the prescription, she sees and hears each medicine in her language on a Care screen, and the pharmacist records part sales.
 
 ## Positioning
-One short follow-up instead of an interview (never asks what she has said), everyday phrases mapped to clinical terms with uncertainty marked, a privacy pause when a different voice is heard, and a brief that exists only for one doctor, only near the visit.
+One short follow-up instead of an interview (never asks what she has said), everyday phrases mapped to clinical terms with uncertainty marked, a privacy pause she can request, and a brief that exists only for one doctor, only near the visit.
 
 ## Operating Context
 Patient: a phone in her home, ideally alone, possibly with family nearby. Doctor: a desktop or tablet in a busy OPD, the schedule open all day. Demo: a laptop with the Patient, Doctor and Demo panel views side by side, recorded on video.
@@ -27,7 +27,7 @@ Patient: a phone in her home, ideally alone, possibly with family nearby. Doctor
 - Care screen (after booking): words with pictures and audio, language picker, voice or typed additions until the brief unlocks, medicine cards.
 - Prescription and sales outlive the brief; they carry no symptoms or diagnosis. The pharmacy is never sent the reason.
 - Intake phone: a waveform and one button, no words. A demo helper with the example flow sits beside it, outside the phone. No typed input.
-- Conversation: waits through pauses; one follow-up on the two most useful gaps, then "anything more?" once; she can interrupt, except during the greeting, urgent line, consent question and closing lines; a clearly different voice pauses it.
+- Conversation: waits through pauses; one follow-up on the two most useful gaps, then "anything more?" once; she can interrupt, except during the greeting, urgent line, consent question and closing lines; automatic pausing on a different voice is temporarily disabled.
 - Doctor brief in three zones: headline with since when, how bad and course; her words mapped to clinical terms beside what to confirm and ask; history table. Then copy note, helpful yes/no, End consultation. English only. Never shows that something was removed.
 - Optional model (Sarvam) when a key is set: reads the whole conversation, including mixed English, into one record that quotes her; the app assembles the summaries from it, using the model's short complaint names and one sentence per answer in her language. New findings are marked for confirmation. Production would host it privately.
 - React + Vite + plain CSS, one CSS file per view folder, no new packages. `web/index.html` and `App.tsx` are frozen.

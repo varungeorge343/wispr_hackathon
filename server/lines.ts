@@ -2,6 +2,8 @@
 // engine/script.json; for every other one the English line is translated by Sarvam-Translate the first time
 // she speaks that language, and kept for the next patient. Only these fixed lines are ever kept: a summary
 // built from her words is translated for her, returned, and forgotten.
+import { BANK } from '../engine/extract';
+import { STORY_CHARS } from './story';
 import script from '../engine/script.json';
 import { LANGUAGES, isCore, languageOf } from '../engine/languages';
 
@@ -49,7 +51,7 @@ const lines = script.lines as unknown as Record<string, Record<string, string>>;
 const fill = (text: string, code: string) => text.replace('{doctor}', doctor[code] ?? doctor.en);
 
 /** The English of every fixed line, with the doctor's name in. Only these may be translated and kept. */
-export const FIXED_ENGLISH: ReadonlySet<string> = new Set(Object.values(lines).map((l) => fill(l.en, 'en')));
+export const FIXED_ENGLISH: ReadonlySet<string> = new Set([...Object.values(lines).map(l => fill(l.en, 'en')), ...BANK.map(item => item.ask.en).filter(Boolean)]);
 
 /** `${code}|${text}`: the app's own lines as spoken, so their audio can be kept. Hand-written ones from the start. */
 const fixedSpoken = new Set<string>();
@@ -98,6 +100,23 @@ export function createTranslator(send: Send = fetch, now: () => number = Date.no
     }
   }
 
+  // Keep every chunk, in order. If one fails, fall back for the entire turn.
+  async function translateTurn(apiKey: string, source: string, target: string, text: string, choice?: unknown) {
+    const translated: string[] = [];
+    let rest = text.trim();
+    while (rest) {
+      const prefix = rest.slice(0, MAX_SAID_CHARS);
+      const boundary = Math.max(prefix.lastIndexOf(' '), prefix.lastIndexOf('।'), prefix.lastIndexOf('.'));
+      const length = rest.length > MAX_SAID_CHARS && boundary > 0 ? boundary + 1 : prefix.length;
+      const part = rest.slice(0, length);
+      const result = await one(apiKey, source, target, part, target === 'en-IN' ? modelFor(source.split('-')[0], choice, part) : 'sarvam-translate:v1');
+      if (!result) return undefined;
+      translated.push(result);
+      rest = rest.slice(length).trimStart();
+    }
+    return translated.join(' ');
+  }
+
   /**
    * `fixed` means these are the app's own lines: they are checked against the script, kept, and their audio
    * may be kept too. Anything else (her summary) is translated and not kept.
@@ -116,7 +135,7 @@ export function createTranslator(send: Send = fetch, now: () => number = Date.no
       Array.isArray(items) &&
       items.length > 0 &&
       items.length <= MAX_ITEMS &&
-      items.every((i) => i && typeof i.key === 'string' && i.key.length <= 40 && typeof i.text === 'string' && i.text.trim() && i.text.length <= (toEnglish ? MAX_SAID_CHARS : MAX_CHARS));
+      items.every((i) => i && typeof i.key === 'string' && i.key.length <= 40 && typeof i.text === 'string' && i.text.trim() && i.text.length <= (toEnglish || (i.key === 'summary' && !fixed) ? STORY_CHARS : MAX_CHARS));
     if (!valid || !info) return { code: 400, body: { error: 'bad request' } };
     const asked = items as TranslateItem[];
     const keep = fixed === true && !toEnglish;
@@ -139,7 +158,7 @@ export function createTranslator(send: Send = fetch, now: () => number = Date.no
       await Promise.all(
         todo.slice(i, i + PARALLEL).map(async (item) => {
           // Only her own words can choose the translator; the app's lines always use Sarvam-Translate.
-          const text = toEnglish ? await one(apiKey, info.sarvam, 'en-IN', item.text, modelFor(info.code, model, item.text)) : await one(apiKey, 'en-IN', info.sarvam, item.text);
+          const text = toEnglish ? await translateTurn(apiKey, info.sarvam, 'en-IN', item.text, model) : await translateTurn(apiKey, 'en-IN', info.sarvam, item.text);
           if (!text) return void failed.push(item.key);
           out[item.key] = text;
           if (keep) {
