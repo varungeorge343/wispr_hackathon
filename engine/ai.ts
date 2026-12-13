@@ -5,7 +5,7 @@
 // doctor" is dropped. The model writes no summaries: in testing its free text added facts she never said.
 import type { AiResult, AiSymptom } from '../shared/types';
 import script from './script.json';
-import { BANK_BY_ID, type Clause, type Lang, extract, hasAny, hasNegation, normalise, readSeverity, splitClauses } from './extract';
+import { BANK_BY_ID, type Clause, type Duration, type Lang, extract, hasAny, hasNegation, normalise, readSeverity, splitClauses } from './extract';
 
 // Devanagari, Bengali and Tamil blocks.
 const INDIC = /[ऀ-ॿঀ-৿஀-௿]/;
@@ -94,9 +94,29 @@ function replySentence(v: unknown, lang: Lang, quote: string): string | undefine
   return hasNegation(sentence) && !hasNegation(quote) ? undefined : sentence;
 }
 
-/** `said` is what she said; `lang` is the language she is answered in. */
-export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi'): AiResult {
+/** The one length of time the English says, or none when it says several (which one is whose is then not clear). */
+function englishDuration(english: string): Duration | undefined {
+  const found = new Map<string, Duration>();
+  for (const c of splitClauses(english)) {
+    const d = extract(c.orig, ['discharge']).duration;
+    if (d) found.set(`${d.n} ${d.unit}`, d);
+  }
+  return found.size === 1 ? [...found.values()][0] : undefined;
+}
+
+/**
+ * `said` is what she said; `lang` is the language she is answered in. `translated` is the same utterances in English
+ * (by index, where they came): the word-list checks below only know Hindi and English, so for any other language
+ * they are run on the English of the utterance a quote comes from. The quote itself must still be her own words.
+ */
+export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi', translated: readonly (string | null | undefined)[] = []): AiResult {
   const spoken = ` ${normalise(said.join(' | '))} `;
+  /** The English of the utterance these words are from, when it came. */
+  const glossOf = (quote: string): string | undefined => {
+    const q = ` ${normalise(quote)} `;
+    const i = said.findIndex((u) => ` ${normalise(u)} `.includes(q));
+    return i >= 0 ? translated[i] || undefined : undefined;
+  };
   /** Her words, if the quote really is among them. */
   const quoted = (v: unknown): string | undefined => {
     const q = text(v, 300);
@@ -153,10 +173,28 @@ export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi'): 
       // Checked against her whole clause, so "two months ago" about her last period does not count.
       if (length && clausesOf(since).some((c) => extract(c.orig, ['discharge']).duration)) symptom.since = length;
     }
+    // In a language the rules know no words in, her length of time is read from the English of what she said: when
+    // that gives exactly one, and the model also pointed to her words for it, that is her length of time.
+    if (since && !symptom.since) {
+      const gloss = glossOf(since);
+      const length = gloss ? englishDuration(gloss) : undefined;
+      if (length) Object.assign(symptom, { since: length, since_said: since });
+    }
+    // Neither the rules nor the English could confirm it, but the model gave a number and a unit for her own
+    // words: kept as the model's reading, and shown to the doctor as "(AI)" to confirm. How bad is not kept
+    // this way: the model guessed it in testing.
+    if (since && !symptom.since) {
+      const n = text(s.since_n, 4);
+      const unit = text(s.since_unit, 8)?.toLowerCase();
+      if (n && /^\d{1,3}$/.test(n) && (unit === 'day' || unit === 'week' || unit === 'month' || unit === 'year')) {
+        Object.assign(symptom, { since: { n, unit }, since_said: since, since_ai: true });
+      }
+    }
 
     // From the words the model points to, or from those naming the complaint: "bahut dard".
     const bad = own(s.severity_quote);
-    const level = (bad ? readSeverity(bad) : undefined) ?? readSeverity(symptom.quote);
+    const badEnglish = bad ? glossOf(bad) : undefined;
+    const level = (bad ? readSeverity(bad) : undefined) ?? readSeverity(symptom.quote) ?? (badEnglish ? readSeverity(badEnglish) : undefined);
     if (level) symptom.severity = level;
 
     out.symptoms.push(symptom);
@@ -178,9 +216,11 @@ export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi'): 
     if (out.symptoms.some((x) => x.since_said && ` ${normalise(x.since_said)} `.includes(asked))) continue;
     if (CHOICES[id]) answer = CHOICES[id].find((c) => c.toLowerCase() === answer!.toLowerCase());
     // "No" is a clinical finding: only when her own words say no.
-    if (!answer || (NEGATIVE.test(answer) && !hasNegation(quote))) continue;
+    const quoteEnglish = glossOf(quote);
+    const negated = hasNegation(quote) || (quoteEnglish ? hasNegation(quoteEnglish) : false);
+    if (!answer || (NEGATIVE.test(answer) && !negated)) continue;
     if (LENGTH_OF_TIME.test(answer) && !ABOUT_TIME.includes(id)) continue; // misfiled
-    if (MUST_MENTION[id] && !hasAny(normalise(quote), MUST_MENTION[id])) continue;
+    if (MUST_MENTION[id] && !hasAny(normalise(quote), MUST_MENTION[id]) && !(quoteEnglish && hasAny(normalise(quoteEnglish), MUST_MENTION[id]))) continue;
     const say = replySentence(spoken_, lang, quote);
     out.slots[id] = { answer, quote, ...(say ? { say } : {}) };
   }

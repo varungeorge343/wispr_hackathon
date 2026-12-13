@@ -6,6 +6,7 @@ import {
   BANK_BY_ID,
   GLOSSARY_BY_ID,
   type Duration,
+  type Extraction,
   type GlossaryEntry,
   type Lang,
   type Severity,
@@ -33,6 +34,23 @@ export interface IntakeData {
   answers?: { index: number; itemIds: string[] }[];
   /** What the model understood, when a key is set. null: asked and failed. undefined: not asked yet. */
   ai?: AiResult | null;
+  /**
+   * The summary she hears, when she speaks a language the app has no summary sentences for: the English
+   * one, translated for her. Cleared whenever the summary changes. Never stored on the server's side of the doctor's view.
+   */
+  patientText?: string;
+  /** The language she speaks, when it is not one of the four the app writes summaries in ("Telugu"). */
+  spokenName?: string;
+  /**
+   * Her utterances in English, by the same index, so the rules (which know English) can read what she said in
+   * any language. undefined: not asked for yet. '': on its way. null: could not be translated.
+   */
+  english?: (string | null | undefined)[];
+  /**
+   * What the model read from her words before the follow-up: which complaints she described, which topics she
+   * answered, which red flags she clearly said. Ids from fixed lists only. null: asked and failed.
+   */
+  understood?: { modules: string[]; covered: string[]; flags: string[] } | null;
 }
 
 /** The model's result is used only while she has removed nothing: it was written from everything she said. */
@@ -61,6 +79,12 @@ export interface Derived {
   flags: string[];
   duration?: Duration;
   severity?: Severity;
+  /** Terms found only in the English of what she said: the English words that matched, by term id. */
+  viaEnglish: Map<string, string>;
+  /** `duration` was read only through a translation, or is the model's own reading: it is shown as "(AI)". */
+  durationAi: boolean;
+  /** `severity` was read only through a translation: it is shown as "(AI)". */
+  severityAi: boolean;
 }
 
 const HEALTH_FILLS_SAY: Record<string, (says: string[]) => string> = {
@@ -144,39 +168,69 @@ export function derive(data: IntakeData): Derived {
   let duration: Duration | undefined;
   let severity: Severity | undefined;
 
+  const viaEnglish = new Map<string, string>();
+  let durationAi = false;
+  let severityAi = false;
+  // The model's reading before the follow-up, when it came: what it names decides which English-only finds count.
+  const model = data.understood || undefined;
+  const read = (ex: Extraction) => Object.values(ex.slots).some((x) => x.status === 'covered') || ex.terms.length > 0 || Boolean(ex.duration || ex.severity);
   const extractions = data.utterances.map(() => ({ understood: false, declined: false }));
   data.utterances.forEach((utterance, index) => {
-    const ex = extract(utterance, [...modules]);
-    const understood = Object.values(ex.slots).some((s) => s.status === 'covered') || ex.terms.length > 0 || Boolean(ex.duration || ex.severity);
-    extractions[index] = { understood, declined: Boolean(ex.declined) };
-    for (const [id, slot] of Object.entries(ex.slots)) {
-      // Never downgrade something she answered to "did not share".
-      if (slot.status === 'did_not_share' && slots[id]?.status === 'covered') continue;
-      slots[id] = slot;
-    }
-    for (const hit of ex.terms) {
-      const entry = GLOSSARY_BY_ID.get(hit.id);
-      if (!entry || data.removedTerms.includes(entry.id)) continue;
-      // A mishearing is never certain, and an exact hit for the same term takes precedence.
-      const found: GlossaryEntry = hit.fuzzy ? { ...entry, confidence: 'Low' } : entry;
-      if (hit.negated) {
-        if (!positive.has(entry.id)) negated.set(entry.id, found);
-      } else {
-        const earlier = positive.get(entry.id);
-        positive.set(entry.id, hit.fuzzy && earlier ? earlier : found);
-        negated.delete(entry.id);
+    // The rules read her own words first, then the English of them, so a language they know no words in is read too.
+    const english = data.english?.[index] || undefined;
+    const readings: { ex: Extraction; fromEnglish: boolean }[] = [{ ex: extract(utterance, [...modules]), fromEnglish: false }];
+    if (english) readings.push({ ex: extract(english, [...modules]), fromEnglish: true });
+    const own = readings[0].ex;
+    extractions[index] = { understood: readings.some((r) => read(r.ex)), declined: readings.some((r) => Boolean(r.ex.declined)) };
+    for (const { ex, fromEnglish } of readings) {
+      for (const [id, slot] of Object.entries(ex.slots)) {
+        if (fromEnglish && slots[id]) continue; // her own words come first
+        // Never downgrade something she answered to "did not share".
+        if (slot.status === 'did_not_share' && slots[id]?.status === 'covered') continue;
+        // Read only through a translation: the doctor sees "(AI)" and confirms. ("Mentioned, not understood" is not an answer.)
+        const tag = fromEnglish && slot.status === 'covered' && !Object.values(NOT_UNDERSTOOD).includes(slot.answer_en);
+        slots[id] = tag ? { ...slot, answer_en: `${slot.answer_en} (AI)` } : slot;
+      }
+      for (const hit of ex.terms) {
+        const entry = GLOSSARY_BY_ID.get(hit.id);
+        if (!entry || data.removedTerms.includes(entry.id)) continue;
+        // Found only in the English: it was read through a translation, so the doctor always confirms it.
+        if (fromEnglish && (positive.has(entry.id) || (negated.has(entry.id) && hit.negated))) continue;
+        // A translation can lose a symptom or invent one (a live check turned "bleeding" into "vomiting"). Once the model
+        // has read her story, a term found only through the English counts only if it fits a complaint the model named.
+        if (fromEnglish && model && !(entry.module && model.modules.includes(entry.module))) continue;
+        // A mishearing is never certain, and an exact hit for the same term takes precedence.
+        const found: GlossaryEntry = hit.fuzzy || fromEnglish ? { ...entry, confidence: 'Low' } : entry;
+        if (fromEnglish && !hit.negated) viaEnglish.set(entry.id, entry.variants.find((v) => hasAny(normalise(english ?? ''), [v])) ?? entry.clinical_term);
+        if (hit.negated) {
+          if (!positive.has(entry.id)) negated.set(entry.id, found);
+        } else {
+          const earlier = positive.get(entry.id);
+          positive.set(entry.id, hit.fuzzy && earlier ? earlier : found);
+          negated.delete(entry.id);
+        }
+      }
+      for (const m of ex.modules) modules.add(m);
+      for (const f of ex.flags) flags.add(f);
+      if (ex.duration && (!fromEnglish || !own.duration)) {
+        duration = ex.duration;
+        durationAi = fromEnglish;
+      }
+      if (ex.severity && (!fromEnglish || !own.severity)) {
+        severity = ex.severity;
+        severityAi = fromEnglish;
       }
     }
-    for (const m of ex.modules) modules.add(m);
-    for (const f of ex.flags) flags.add(f);
-    if (ex.duration) duration = ex.duration;
-    if (ex.severity) severity = ex.severity;
   });
+  // What the model read before the follow-up: red flags in any language.
+  for (const f of data.understood?.flags ?? []) flags.add(f);
 
   const terms = [...positive.values()];
   // Complaint modules come only from the terms she kept.
   const keptModules = new Set<string>();
   for (const t of terms) if (t.module) keptModules.add(t.module);
+  // The model names the complaint in any language, so the topics for it apply even when the phrase list has no word for it.
+  for (const m of data.understood?.modules ?? []) keptModules.add(m);
 
   // Slots filled by glossary terms.
   const fillers = new Map<string, GlossaryEntry[]>();
@@ -221,12 +275,21 @@ export function derive(data: IntakeData): Derived {
     const marked = symptoms.some((x) => !x.entry) ? ' (AI)' : '';
     slots.C1 = { ...slots.C1, status: 'covered', answer_en: `${upperFirst(symptoms.map((x) => x.name).join(', '))}${marked}` };
   }
-  if (duration) slots.C2 = { status: 'covered', answer_en: durationEn(duration) };
+  // A length of time only the model read (the rules and the English could not): shown, tagged "(AI)". When the
+  // complaints have different lengths, the per-complaint line below says each.
+  if (!duration) {
+    const lengths = new Map(symptoms.flatMap((x) => (x.model?.since && x.model.since_ai ? [[durationEn(x.model.since), x.model.since] as const] : [])));
+    if (lengths.size === 1) {
+      duration = [...lengths.values()][0];
+      durationAi = true;
+    }
+  }
+  if (duration) slots.C2 = { status: 'covered', answer_en: `${durationEn(duration)}${durationAi ? ' (AI)' : ''}` };
   if (perSymptom(symptoms).time) {
     const each = symptoms.flatMap((x) => (x.model?.since ? [`${x.name}: ${durationEn(x.model.since)}`] : []));
     slots.C2 = { status: 'covered', answer_en: `${upperFirst(each.join('; '))} (AI)` };
   }
-  if (severity) slots.C3 = { status: 'covered', answer_en: severity };
+  if (severity) slots.C3 = { status: 'covered', answer_en: `${severity}${severityAi ? ' (AI)' : ''}` };
   // "Where" comes from the pain or lump itself, never from words about another complaint.
   const hasPlace = (x: Symptom) => (x.entry ? HAS_PLACE.includes(x.entry.module ?? '') : /pain|ache|lump|swelling/i.test(x.name));
   const place = symptoms.find((x) => x.model?.location && hasPlace(x))?.model?.location;
@@ -244,6 +307,13 @@ export function derive(data: IntakeData): Derived {
       // Where she answered something else instead, these stay "Not asked".
       for (const id of empty) slots[id] = { status: 'covered', answer_en: NOT_UNDERSTOOD.answered };
     }
+  }
+
+  // Topics the model says she already answered, that the rules could not read: they are not asked again. The doctor
+  // sees "Answered, not understood" until the read-back fills them in from what she said.
+  for (const id of data.understood?.covered ?? []) {
+    if (id === 'C1' || slots[id] || !BANK_BY_ID.has(id) || data.removedItems.includes(id)) continue;
+    slots[id] = { status: 'covered', answer_en: NOT_UNDERSTOOD.answered };
   }
 
   // The model fills only what the rules did not understand.
@@ -266,7 +336,7 @@ export function derive(data: IntakeData): Derived {
   }
 
   for (const id of data.removedItems) delete slots[id];
-  return { symptoms, slots, terms, negatedTerms: [...negated.values()], modules: keptModules, flags: [...flags], duration, severity };
+  return { symptoms, slots, terms, negatedTerms: [...negated.values()], modules: keptModules, flags: [...flags], duration, severity, viaEnglish, durationAi, severityAi };
 }
 
 // ---------- coverage ----------
@@ -429,6 +499,9 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
   return text;
 }
 
+/** The length of time for the doctor, with "(AI)" when only the model read it. */
+const lengthOf = (d: Derived) => (d.duration ? `${durationEn(d.duration)}${d.durationAi ? ' (AI)' : ''}` : '');
+
 export function englishSummary(data: IntakeData, d: Derived = derive(data)): string {
   const sentences: string[] = [];
   const per = perSymptom(d.symptoms);
@@ -443,14 +516,14 @@ export function englishSummary(data: IntakeData, d: Derived = derive(data)): str
     return `${x.name}${notes.length ? ` (${notes.join(', ')})` : ''}${x.entry ? '' : ' (AI)'}`;
   });
   if (each.length) {
-    const severity = d.severity && !per.bad ? `, ${lowerFirst(d.severity)}` : '';
+    const severity = d.severity && !per.bad ? `, ${lowerFirst(d.severity)}${d.severityAi ? ' (AI)' : ''}` : '';
     const lead = `${joinList(each, 'and')}${severity}`;
-    sentences.push(d.duration && !per.time ? `For ${durationEn(d.duration)}: ${lead}.` : `${upperFirst(lead)}.`);
+    sentences.push(d.duration && !per.time ? `For ${lengthOf(d)}: ${lead}.` : `${upperFirst(lead)}.`);
   } else if (d.slots.C1?.sayLang === 'any') {
     sentences.push('Her description was not understood by the phrase list: ask her what brings her in.');
-    if (d.duration) sentences.push(`For ${durationEn(d.duration)}.`);
+    if (d.duration) sentences.push(`For ${lengthOf(d)}.`);
   } else if (d.duration) {
-    sentences.push(`For ${durationEn(d.duration)}.`);
+    sentences.push(`For ${lengthOf(d)}.`);
   }
   const since = d.slots.C2;
   if (!d.duration && since?.sentence_en) sentences.push(since.sentence_en);
@@ -463,7 +536,13 @@ export function englishSummary(data: IntakeData, d: Derived = derive(data)): str
 }
 
 export function termsOf(data: IntakeData, d: Derived = derive(data)): Term[] {
-  const out: Term[] = d.terms.map((t) => ({ her_phrase: t.phrase, clinical_term: t.clinical_term, confidence: t.confidence, source: 'dictionary' }));
+  const out: Term[] = d.terms.map((t): Term => {
+    // Read through a translation: her words were English to the rules, so the doctor sees those and confirms.
+    const english = d.viaEnglish.get(t.id);
+    return english !== undefined
+      ? { her_phrase: english, clinical_term: t.clinical_term, confidence: 'Low', source: 'model' }
+      : { her_phrase: t.phrase, clinical_term: t.clinical_term, confidence: t.confidence, source: 'dictionary' };
+  });
   for (const { entry, model } of d.symptoms) {
     // The model reads between the lines, so the doctor always confirms its terms.
     if (!entry && model) out.push({ her_phrase: model.her_phrase, clinical_term: model.clinical_term, confidence: 'Low', source: 'model' });
@@ -478,7 +557,7 @@ const ENGLISH_HINTS = ['problem', 'discharge', 'pain', 'period', 'doctor', 'medi
 export function languageSpoken(data: IntakeData): string {
   const all = normalise(data.utterances.join(' '));
   const mixed = hasAny(all, ENGLISH_HINTS);
-  return `${LANGUAGE_NAMES[data.lang]}${mixed ? ' (mixed with English)' : ''}`;
+  return `${data.spokenName ?? LANGUAGE_NAMES[data.lang]}${mixed ? ' (mixed with English)' : ''}`;
 }
 
 export function urgentReason(d: Derived): string | undefined {
@@ -498,7 +577,7 @@ export function buildBrief(data: IntakeData, appointmentId: string): BriefInput 
   const brief: BriefInput = {
     appointment_id: appointmentId,
     language_spoken: data.prior?.language_spoken ?? languageSpoken(data),
-    summary_patient: patientSummary(data, d),
+    summary_patient: data.patientText ?? patientSummary(data, d),
     summary_en: englishSummary(data, d),
     terms: termsOf(data, d),
     coverage: coverageOf(data, d),

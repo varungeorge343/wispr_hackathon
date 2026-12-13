@@ -30,7 +30,7 @@ Use Chrome or Edge, with a microphone: the app is voice only, with no typed inpu
 
 The same flow is listed on screen in the demo helper (`FLOW` in `PatientView.tsx`); change both together. It is kept simple so it also works without a key. Voice commands: `ruko`, `dobara`, `band karo`; a clearly different voice pauses.
 
-After an answer the app waits for quiet (or `bas`) before moving on. A headless run needs a fake `SpeechRecognition` to feed her words.
+After an answer the app waits for quiet (or `bas`) before moving on. A headless run needs a fake `SpeechRecognition` to feed her words, and a microphone: the patient view will not start without one (it says why, aloud). Launch Chrome with `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream`.
 
 When driving the UI with a headless browser, stub `speechSynthesis.speak` to fire `onend` quickly, or every spoken line takes seconds. Switching `#patient` / `#doctor` / `#demo` is a hash change, not a reload: reload the page after rebuilding or you will test stale CSS and JS.
 

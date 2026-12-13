@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Lang } from '../../../engine/extract';
-import { type Effect, type Event, type MachineState, initialState, step } from '../../../engine/machine';
+import { type Effect, type Event, type MachineState, type TranslateItem, initialState, step } from '../../../engine/machine';
 import { PATIENT_APPOINTMENT_ID } from '../../../shared/seed';
 import type { AiCapabilities, AiResult, DemoState, IntakeStatus, LocationState } from '../../../shared/types';
+import script from '../../../engine/script.json';
 import { CUE_MS, earcons } from './earcons';
 import './patient.css';
+import { api } from '../demoSession';
 import { VoiceIO, voiceSupport } from './voice';
 
 // Dev A: the patient screen is a waveform and one button, with no words (v4 2.1).
@@ -60,9 +62,29 @@ function kolamPath(cols: number, rows: number): [number, number][] {
 }
 
 const LOCATION_LANG: Record<LocationState, Lang> = { UP: 'hi', TN: 'ta', WB: 'bn', MH: 'mr', unknown: 'hi' };
+const LINES = script.lines as unknown as Record<string, Record<Lang | 'en', string>>;
+/** For whoever runs the demo; she hears the spoken line in her language. */
+const MIC_NOTES = {
+  insecure: 'The microphone needs a secure link. Open the https:// address (or localhost), not a plain http one.',
+  no_listen: 'This browser cannot recognise speech. Open the page in Chrome or Edge.',
+  no_mic: 'The microphone is blocked. Allow it in the browser, then reload the page.',
+} as const;
+/** The server gives the model 10 s; a little more here, then the rules carry on. */
+const AI_WAIT_MS = 11_000;
+/** The lines she is waiting for (three, translated side by side), and then the rest of them in the background. */
+const TRANSLATE_FIRST_MS = 9000;
+const TRANSLATE_REST_MS = 35_000;
+/** What a short reply meant. The server gives the model 4.5 s; if it is slower the rules read it. */
+const INTENT_WAIT_MS = 6000;
+/** Her words in English: usually back in under a second. */
+const TO_ENGLISH_MS = 6000;
+/** Before the model reads her story, a translation still on its way gets this long. They run side by side. */
+const ENGLISH_WAIT_MS = 1200;
+/** The model reading her story for the follow-up. The server gives it 2.5 s; after that the rules choose alone. */
+const UNDERSTAND_WAIT_MS = 3000;
 type Mode = 'idle' | 'speaking' | 'listening' | 'thinking' | 'paused' | 'busy';
 async function postJson(url: string, body: unknown) {
-  return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
 /** The scripted walkthrough: what the app asks, and what to answer. */
@@ -145,7 +167,7 @@ export default function PatientView() {
   /** Asks the server whether a model key is set. */
   const loadAi = async () => {
     try {
-      const res = await fetch('/api/ai/capabilities');
+      const res = await api('/api/ai/capabilities');
       const caps: AiCapabilities = res.ok ? await res.json() : { mode: 'zero-key' };
       aiRef.current = caps.mode === 'ai';
     } catch {
@@ -169,14 +191,48 @@ export default function PatientView() {
     return pending;
   };
 
+  /** Translations of what she said that are still on their way. */
+  const englishPending = useRef(new Set<Promise<unknown>>());
+  /** Waits for them, but not for long: the rules and the model carry on without a late one. */
+  const englishSettled = () => Promise.race([Promise.allSettled([...englishPending.current]), new Promise((r) => setTimeout(r, ENGLISH_WAIT_MS))]);
+
+  /** The app's lines (or her summary) in the language she speaks: the first batch at once, the rest after. */
+  const translateLines = async (e: Extract<Effect, { type: 'translate' }>) => {
+    const batch = async (items: TranslateItem[], ms: number) => {
+      if (!items.length) return;
+      let lines: Record<string, string> = {};
+      let failed = items.map((i) => i.key); // until it is known to have worked
+      try {
+        const res = await api('/api/ai/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lang: e.lang, items, fixed: e.fixed }),
+          signal: AbortSignal.timeout(ms),
+        });
+        if (res.ok) {
+          const body = (await res.json()) as { lines: Record<string, string>; failed?: string[] };
+          lines = body.lines;
+          failed = body.failed ?? [];
+        }
+      } catch {
+        /* the English lines are used instead */
+      }
+      dispatch({ type: 'lines', lang: e.lang, lines, failed });
+    };
+    await batch(e.items, TRANSLATE_FIRST_MS);
+    await batch(e.rest, TRANSLATE_REST_MS);
+  };
+
   const perform = async (e: Effect, token: number) => {
     const v = voice.current!;
-    const l = machine.current.lang;
+    // The language she speaks: any language Sarvam can hear, not only the four with hand-written lines.
+    const l = machine.current.spoken;
     switch (e.type) {
       case 'say':
         silence.current.on = false;
         setModeBoth('speaking');
-        await v.speak(e.text, l, e.interruptible);
+        // A line that is still English (its translation has not come) is spoken in English.
+        await v.speak(e.text, e.lang ?? l, e.interruptible);
         break;
       case 'listen':
         if (token !== runToken.current) return;
@@ -190,21 +246,106 @@ export default function PatientView() {
         silence.current.on = false;
         v.stopListening();
         setModeBoth('busy');
+        // She hears a short "one moment" while the model reads, never a long silence.
+        const holding = e.hold.text ? v.speak(e.hold.text, e.hold.lang ?? l, false) : Promise.resolve();
+        await englishSettled();
         let result: AiResult | null = null;
+        const timeout = new AbortController();
+        const timer = setTimeout(() => timeout.abort(), AI_WAIT_MS);
         try {
-          const res = await postJson('/api/ai/extract', { utterances: e.utterances, lang: e.lang, known: e.known });
+          const res = await api('/api/ai/extract', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            // The English of each utterance, as it stands now (some came after this was asked).
+            body: JSON.stringify({ utterances: e.utterances, english: e.utterances.map((_, i) => machine.current.data.english?.[i] || null), lang: e.lang, known: e.known }),
+            signal: timeout.signal,
+          });
           if (res.ok) result = ((await res.json()) as { result: AiResult }).result;
         } catch {
-          /* the rules carry on */
+          /* too slow or offline: the rules carry on */
         }
+        clearTimeout(timer);
+        await holding;
         dispatch({ type: 'enriched', result });
+        break;
+      }
+      case 'toEnglish': {
+        // In the background: she is not kept waiting for it. The rules read the English when it comes.
+        const job = (async () => {
+          let text: string | null = null;
+          try {
+            const res = await api('/api/ai/translate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ lang: e.lang, direction: 'to_en', items: [{ key: 'said', text: e.text }] }),
+              signal: AbortSignal.timeout(TO_ENGLISH_MS),
+            });
+            if (res.ok) text = ((await res.json()) as { lines: Record<string, string> }).lines.said ?? null;
+          } catch {
+            /* the rules read her own words alone */
+          }
+          dispatch({ type: 'english', index: e.index, source: e.text, text });
+        })();
+        englishPending.current.add(job);
+        void job.finally(() => englishPending.current.delete(job));
+        break;
+      }
+      case 'understand': {
+        silence.current.on = false;
+        v.stopListening();
+        setModeBoth('busy');
+        // The model reads her story while any translation still on its way finishes: both are short.
+        const settled = englishSettled();
+        let result: { modules: string[]; covered: string[]; flags: string[] } | null = null;
+        try {
+          const res = await api('/api/ai/understand', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ utterances: e.utterances, lang: e.lang }),
+            signal: AbortSignal.timeout(UNDERSTAND_WAIT_MS),
+          });
+          if (res.ok) result = ((await res.json()) as { result: { modules: string[]; covered: string[]; flags: string[] } }).result ?? null;
+        } catch {
+          /* too slow or offline: the follow-up is chosen from the rules alone */
+        }
+        await settled;
+        dispatch({ type: 'understood', result });
+        break;
+      }
+      case 'translate':
+        // She is waiting for the line (the machine says so): hold the screen. Otherwise it goes on in the background.
+        if (machine.current.phase === 'translating') {
+          silence.current.on = false;
+          v.stopListening();
+          setModeBoth('busy');
+        }
+        void translateLines(e);
+        break;
+      case 'classify': {
+        silence.current.on = false;
+        v.stopListening();
+        setModeBoth('busy');
+        // The rules know no words in her language: the model says which of the allowed answers she meant.
+        let intent: string | null = null;
+        try {
+          const res = await api('/api/ai/intent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: e.text, kind: e.kind, lang: e.lang }),
+            signal: AbortSignal.timeout(INTENT_WAIT_MS),
+          });
+          if (res.ok) intent = ((await res.json()) as { intent?: string }).intent ?? null;
+        } catch {
+          /* too slow or offline: the rules read it as well as they can */
+        }
+        dispatch({ type: 'classified', intent });
         break;
       }
       case 'fetchStatus': {
         setModeBoth('busy');
         let status: IntakeStatus | null = null;
         try {
-          const res = await fetch(`/api/intake/${PATIENT_APPOINTMENT_ID}`);
+          const res = await api(`/api/intake/${PATIENT_APPOINTMENT_ID}`);
           if (res.ok) status = (await res.json()) as IntakeStatus;
         } catch {
           /* offline: start a new intake */
@@ -216,18 +357,24 @@ export default function PatientView() {
         setModeBoth('busy');
         let ok = false;
         let conflict = false;
+        let reason: 'locked' | 'closed' | undefined;
         // Held in memory and retried for a short while on a network drop (v4 section 10).
         for (let attempt = 0; attempt < 4 && !ok && !conflict; attempt++) {
           try {
             const res = await postJson('/api/intake/approve', e.brief);
             ok = res.ok;
             conflict = res.status === 409;
+            if (conflict) {
+              // "already unlocked": the doctor can see it. Anything else: cancelled, no-show or past the slot.
+              const why = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? '';
+              reason = /already unlocked/i.test(why) ? 'locked' : 'closed';
+            }
             if (!ok && !conflict) break;
           } catch {
             await new Promise((r) => setTimeout(r, 2000));
           }
         }
-        dispatch({ type: 'approved', ok, conflict });
+        dispatch({ type: 'approved', ok, conflict, reason });
         break;
       }
       case 'withdraw': {
@@ -419,7 +566,7 @@ export default function PatientView() {
       // Starting language from her approximate location (demo panel), Hindi if unknown.
       let l: Lang = 'hi';
       try {
-        const res = await fetch('/api/demo/state');
+        const res = await api('/api/demo/state');
         if (res.ok) l = LOCATION_LANG[((await res.json()) as DemoState).location_state] ?? 'hi';
       } catch {
         /* default Hindi */
@@ -428,10 +575,15 @@ export default function PatientView() {
       machine.current = initialState(l, PATIENT_APPOINTMENT_ID, aiRef.current);
       v.resetSpeaker();
       v.cloud = aiRef.current; // with a key, Sarvam listens and speaks
+      // Without a way to hear her, the conversation does not start: she is told why, aloud, in her language.
       const support = voiceSupport();
-      if (!support.recognition) setMicNote('This browser has no speech recognition. Use Chrome or Edge.');
-      else if (!(await v.openMic())) setMicNote('Microphone blocked. Allow it in the browser, then reload the page.');
-      else setMicNote('');
+      const problem = !window.isSecureContext ? 'insecure' : !support.recognition ? 'no_listen' : !(await v.openMic()) ? 'no_mic' : null;
+      if (problem) {
+        setMicNote(MIC_NOTES[problem]);
+        await v.speak(LINES[problem === 'no_listen' ? 'no_listen' : 'no_mic'][l], l);
+        return;
+      }
+      setMicNote('');
     }
     dispatch({ type: 'tap' });
   };

@@ -46,6 +46,8 @@ interface RedFlag {
 export const BANK = bankData as BankItem[];
 export const GLOSSARY = glossaryData as GlossaryEntry[];
 const FLAGS = flagsData as RedFlag[];
+/** The red-flag rules' ids, for anything that must name one. */
+export const FLAG_IDS: readonly string[] = FLAGS.map((f) => f.id);
 export const BANK_BY_ID = new Map(BANK.map((item) => [item.id, item]));
 export const GLOSSARY_BY_ID = new Map(GLOSSARY.map((entry) => [entry.id, entry]));
 
@@ -600,6 +602,53 @@ export function hasNegation(text: string): boolean {
 
 export function isNo(text: string): boolean {
   return startsWithAny(normalise(text), NO);
+}
+
+/** True when the rules find anything in it: a complaint, a topic answer, a length of time, how bad, a red flag. */
+export function saysSomething(text: string): boolean {
+  const ex = extract(text);
+  return ex.terms.length > 0 || Object.keys(ex.slots).length > 0 || Boolean(ex.duration) || Boolean(ex.severity) || ex.flags.length > 0;
+}
+
+/** A complaint in it: a symptom, how long, or a red flag. Not a topic word alone ("pati" names a topic, not a problem). */
+export function describesComplaint(text: string): boolean {
+  const ex = extract(text);
+  return ex.terms.some((t) => !t.negated) || Boolean(ex.duration) || ex.flags.length > 0;
+}
+
+// ---------- "are you alone?" ----------
+
+/** Nobody is with her. Checked first: these start with a "no" but mean she is alone. */
+const NOBODY = ['koi nahi', 'koi bhi nahi', 'koi saath nahi', 'koi saath mein nahi', 'nobody', 'no one', 'noone', 'कोई नहीं', 'कोई भी नहीं', 'कोई साथ नहीं'];
+/** Someone is with her. Checked before ALONE: "akeli nahi" holds "akeli", "not alone" holds "alone". */
+const SOMEONE = ['akeli nahi', 'akela nahi', 'not alone', 'someone', 'somebody', 'koi hai', 'saath mein', 'saath me', 'अकेली नहीं', 'अकेला नहीं', 'कोई है', 'साथ में'];
+const ALONE = ['akeli', 'akela', 'alone', 'अकेली', 'अकेला'];
+
+/** Her answer to "are you alone?": what she says about who is there wins over a leading yes or no. */
+export function aloneAnswer(text: string): 'alone' | 'not_alone' | 'unclear' {
+  const t = normalise(text);
+  if (hasAny(t, NOBODY)) return 'alone';
+  if (hasAny(t, SOMEONE)) return 'not_alone';
+  if (hasAny(t, ALONE)) return 'alone';
+  if (isYes(text)) return 'alone';
+  if (isNo(text)) return 'not_alone';
+  return 'unclear';
+}
+
+// ---------- "yes, but" at the read-back ----------
+
+const BUT = ['lekin', 'par', 'magar', 'but', 'however', 'parantu', 'लेकिन', 'पर', 'मगर', 'परंतु', 'ஆனால்', 'কিন্তু', 'पण'];
+const YES_BUT_LEAD = /^\s*(haan|han|haa|ha|ji|yes|हाँ|हां|जी)[\s,.।]+((lekin|par|magar|but|लेकिन|पर|मगर)[\s,.।]+)?/i;
+
+/** A yes that carries a correction: "haan lekin do mahine se hai", "haan, teen din se". Not consent yet. */
+export function yesWithCorrection(text: string): boolean {
+  const words = normalise(text).split(' ');
+  return BUT.some((b) => words.includes(normalise(b))) || saysSomething(text);
+}
+
+/** The correction itself, without the "haan, lekin" in front of it. */
+export function withoutYesLead(text: string): string {
+  return text.replace(YES_BUT_LEAD, '');
 }
 
 export function wordCount(text: string): number {

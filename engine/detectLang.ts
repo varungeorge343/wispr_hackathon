@@ -2,7 +2,8 @@
 // Returns the current language unless the evidence is clear, so one odd word never switches the voice.
 // Note: the browser recogniser writes in the language it was started with, so with it a switch by voice
 // works between Hindi and Marathi (and by typing for all four). With a key, Sarvam detects all four.
-import { type Lang, normalise } from './extract';
+import { normalise } from './extract';
+import { languageFromScript, languageOf } from './languages';
 
 const MARATHI = ['आहे', 'आहेत', 'नाही', 'त्रास', 'पांढरे', 'खाज', 'होतं', 'होतो', 'माझं', 'माझा', 'मला', 'आणि', 'पासून', 'दुखतं'];
 const HINDI = ['है', 'हैं', 'नहीं', 'मुझे', 'मेरा', 'मेरे', 'खुजली', 'दर्द', 'पानी', 'होता', 'रहा', 'रही', 'और', 'भी'];
@@ -13,11 +14,14 @@ const score = (words: string[], markers: string[]) => {
   return words.filter((w) => set.has(w)).length;
 };
 
-export function detectLanguage(text: string, current: Lang): Lang {
-  if (/[஀-௿]/.test(text)) return 'ta';
-  if (/[ঀ-৿]/.test(text)) return 'bn';
+export function detectLanguage(text: string, current: string): string {
+  // A script only one of our languages is written in (Telugu, Kannada, Malayalam, Gujarati, Punjabi, Odia, Tamil, Santali).
+  const byScript = languageFromScript(text);
+  if (byScript) return byScript;
+  // Bengali script is shared with Assamese: stay in Assamese if that is where she already is.
+  if (/[\u0980-\u09FF]/.test(text)) return languageOf(current)?.rules === 'bn' ? current : 'bn';
   const words = normalise(text).split(' ').filter(Boolean);
-  if (/[ऀ-ॿ]/.test(text)) {
+  if (/[\u0900-\u097F]/.test(text)) {
     const mr = score(words, MARATHI);
     const hi = score(words, HINDI);
     if (mr >= 2 && mr > hi) return 'mr';
