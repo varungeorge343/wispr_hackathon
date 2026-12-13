@@ -37,11 +37,22 @@ export interface DoctorBrief extends Omit<BriefInput, 'summary_patient' | 'cover
   state: 'locked' | 'unlocked' | 'opened';
   unlock_at: string;
   delete_by: string;
+  /** What she added after first sending, oldest first. */
+  updates?: BriefUpdate[];
+}
+
+/** One addition to a sent brief, so the doctor notices what is new. */
+export interface BriefUpdate {
+  at: string;
+  summary_en: string;
+  new_terms: string[]; // her_phrase of each term that was not there before
+  new_item_ids: string[]; // coverage items that are newly answered or changed
 }
 
 export interface IntakeStatus {
   status: 'none' | 'locked' | 'unlocked';
-  brief?: BriefInput; // only while locked
+  unbooked?: true; // she has no appointment yet: book one before sending
+  closed?: true; // the appointment is over, cancelled or past: nothing can be sent
 }
 
 export interface ScheduleRow {
@@ -107,4 +118,65 @@ export interface OpsMetrics {
   audit: AuditEvent[];
   /** Phrases from our own list that were marked Low confidence, counted for dictionary review. */
   phrase_queue: { phrase: string; clinical_term: string; count: number }[];
+}
+
+// ---------- prescription and pharmacy ----------
+
+export type Food = 'before' | 'after' | 'with' | 'any';
+export type UnitKind = 'strip' | 'packet' | 'bottle' | 'tube';
+
+/** One medicine as the doctor confirmed it. Doses are per slot: 1-0-1 is morning 1, night 1. */
+export interface PrescriptionItem {
+  medicine: string;
+  morning: number;
+  afternoon: number;
+  night: number;
+  custom_times?: string[]; // "HH:MM", used instead of the three slots
+  food: Food;
+  days: number;
+  units: number; // strips, packets, bottles or tubes to buy
+  unit: UnitKind;
+  purpose_id: string | null; // from the fixed list in engine/care.json; only this is shown to her
+}
+
+export interface StoredItem extends PrescriptionItem {
+  item_id: string;
+}
+
+export interface DispenseEntry {
+  at: string;
+  item_id: string;
+  units: number;
+}
+
+/** POST /api/doctor/prescription */
+export interface PrescriptionInput {
+  appointment_id: string;
+  items: (PrescriptionItem & { item_id?: string })[]; // item_id: an existing line being kept
+}
+
+type DispensingFields = Pick<StoredItem, 'item_id' | 'medicine' | 'morning' | 'afternoon' | 'night' | 'custom_times' | 'food' | 'days' | 'units' | 'unit'>;
+
+/** What the pharmacist sees: how to take it and how much to sell. No reason, diagnosis or intake. */
+export type PharmacyItem = DispensingFields & { sold: number; remaining: number };
+
+export interface PharmacyPrescription {
+  prescription_id: string;
+  patient_name: string;
+  written_at: string;
+  items: PharmacyItem[];
+  history: DispenseEntry[];
+}
+
+/** What her Care screen shows. The reason is only a list id, never the doctor's words. */
+export type CareItem = DispensingFields & { purpose_id: string | null; sold: number; remaining: number };
+
+export interface CarePatient {
+  patient_id: string;
+  patient_name: string;
+}
+
+export interface CareView extends CarePatient {
+  appointment?: { slot_start: string; intake: 'none' | 'locked' | 'unlocked'; status: ScheduleRow['status'] };
+  prescription?: { written_at: string; items: CareItem[] };
 }
