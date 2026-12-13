@@ -65,6 +65,11 @@ export class Turn {
   private quiet = 0;
   private noise = 0;
 
+  /** Enough of her voice to be her starting to speak, not a click. */
+  get speaking(): boolean {
+    return this.voiced >= MIN_VOICE_MS;
+  }
+
   /** Takes one piece of audio; returns a whole turn when she has stopped. */
   push(pcm: Buffer): { voice: boolean; done?: Buffer } {
     const level = loudness(pcm);

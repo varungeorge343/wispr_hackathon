@@ -8,11 +8,9 @@ import phone from './phone.json';
 
 export type LineKey = keyof typeof phone.lines;
 
-export const LANG_KEYS: Record<string, Lang> = { '1': 'hi', '2': 'ta', '3': 'bn', '4': 'mr' };
 export const LOCALE: Record<Lang, string> = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', mr: 'mr-IN' };
 
 export const phoneLine = (key: LineKey, lang: Lang): string => phone.lines[key][lang];
-export const languageChoices = (Object.keys(LOCALE) as Lang[]).map((lang) => ({ lang, text: phone.choose_language[lang] }));
 
 const digits = (v: string | undefined) => (v ?? '').replace(/\D/g, '').slice(-10);
 
@@ -61,20 +59,6 @@ const holds = (text: string, stems: string[]) => {
   return stems.some((s) => said.includes(normalise(s)));
 };
 const is = (text: string, phrases: string[]) => phrases.some((p) => normalise(p) === normalise(text));
-
-const LANGUAGE_NAMES: Record<Lang, string[]> = {
-  hi: ['hindi', 'हिन्दी', 'हिंदी', 'இந்தி', 'ஹிந்தி', 'হিন্দি'],
-  ta: ['tamil', 'तमिल', 'தமிழ்', 'তামিল'],
-  bn: ['bangla', 'bengali', 'बंगाली', 'बांग्ला', 'বাংলা', 'பெங்காலி'],
-  mr: ['marathi', 'मराठी', 'মারাঠি', 'மராத்தி'],
-};
-
-/** The language she named, or else the one the speech service heard her speak. */
-export function chosenLanguage(text: string, heard: Lang | null): Lang | null {
-  const named = (Object.keys(LANGUAGE_NAMES) as Lang[]).filter((l) => holds(text, LANGUAGE_NAMES[l]));
-  if (named.length === 1) return named[0];
-  return text.trim() ? heard : null;
-}
 
 export type Choice = 'tell' | 'time' | 'medicines' | 'repeat' | 'bye';
 

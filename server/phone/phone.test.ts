@@ -8,7 +8,7 @@ import script from '../../engine/script.json';
 import phoneJson from './phone.json';
 import { createStore } from '../store';
 import { CHUNK, Turn, chunks, stripWav, wav } from './audio';
-import { chosenLanguage, keyWord, menuChoice, patientFor } from './menu';
+import { keyWord, menuChoice, patientFor } from './menu';
 import { createCall, type CallDeps } from './session';
 import { PATH, allowed, attachPhone } from './socket';
 
@@ -117,14 +117,6 @@ describe('keys in the intake', () => {
 });
 
 describe('spoken choices', () => {
-  it('picks the language by its name, or else by the language heard', () => {
-    expect(chosenLanguage('Tamil', 'hi')).toBe('ta');
-    expect(chosenLanguage('मराठी', 'hi')).toBe('mr');
-    expect(chosenLanguage('বাংলা।', null)).toBe('bn');
-    expect(chosenLanguage('ஆமா சொல்லுங்கள்', 'ta')).toBe('ta');
-    expect(chosenLanguage('', null)).toBeNull();
-  });
-
   it.each([
     ['मुझे अपनी तकलीफ़ बतानी है', 'tell'],
     ['समय', 'time'],
@@ -259,10 +251,9 @@ describe('a call', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  /** Language, menu 1, "are you alone?" yes, her story, hash, and on to the read-back. */
+  /** Menu 1, "are you alone?" yes, her story, hash, and on to the read-back. */
   async function toReadback(p: ReturnType<typeof phone>) {
     await p.start();
-    await p.key('1');
     await p.key('1');
     expect(p.said).toContain(lines.greeting.hi);
     await p.key('1');
@@ -302,7 +293,6 @@ describe('a call', () => {
     const p = phone();
     p.store.prescribe({ appointment_id: 'apt-sunita', items: [{ medicine: 'Paracetamol 500 mg', morning: 1, afternoon: 0, night: 1, food: 'after', days: 5, units: 1, unit: 'strip', purpose_id: 'pain_fever' }] });
     await p.start();
-    await p.key('1'); // Hindi
     await p.key('2');
     expect(p.said.some((t) => t.includes('30 नवंबर') && t.includes('4:30'))).toBe(true);
     await p.key('3');
@@ -319,7 +309,6 @@ describe('a call', () => {
       return { code: 200, body: {}, audio: Buffer.alloc(320) };
     });
     await p.start();
-    await p.key('1');
     await p.key('1');
     await p.say('हाँ');
     expect(p.said).toContain(lines.open_question.hi);
@@ -378,7 +367,6 @@ describe('a call', () => {
     const p = phone();
     await p.start();
     await p.key('1');
-    await p.key('1');
     await p.tick(60_000);
     expect(p.said.at(-1)).toContain('कोई भी बटन');
     await p.key('5');
@@ -389,7 +377,6 @@ describe('a call', () => {
   it.each(['रुको', 'नहीं'])('after "%s" hears nothing until a key is pressed', async (stop) => {
     const p = phone();
     await p.start();
-    await p.key('1');
     await p.key('1');
     await p.say(stop); // paused, or not alone
     const sent = vi.mocked(p.speech.transcribe).mock.calls.length;
@@ -459,7 +446,6 @@ describe('a call', () => {
     await first.start();
     await first.key('1');
     await first.key('1');
-    await first.key('1');
     await first.say('तीन हफ़्ते से नीचे सफ़ेद पानी आ रहा है, बहुत खुजली भी है');
     first.end();
     return shared;
@@ -519,7 +505,6 @@ describe('a call', () => {
     await first.start();
     await first.key('1');
     await first.key('1');
-    await first.key('1');
     await first.say('तीन हफ़्ते से नीचे सफ़ेद पानी आ रहा है, बहुत खुजली भी है');
     await first.key('#');
     await first.key('#');
@@ -530,6 +515,46 @@ describe('a call', () => {
     await p.start();
     await p.key('5');
     expect(p.said).toContain(lines.summary_intro.hi);
+    p.end();
+  });
+});
+
+describe('a caller who does not wait', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const cleared = (p: ReturnType<typeof phone>) => p.sent.filter((m) => m.event === 'clear').length;
+
+  it('goes to the Hindi menu at once, with no language question', async () => {
+    const p = phone();
+    await p.start();
+    expect(p.said).toEqual([phoneLines.menu.hi]);
+    p.end();
+  });
+
+  it('stops the menu as soon as she speaks, and takes her choice', async () => {
+    const p = phone();
+    p.held.on = true; // the menu is still playing
+    await p.start();
+    await p.say('बताना');
+    expect(cleared(p)).toBeGreaterThan(0);
+    expect(p.said).toContain(lines.greeting.hi);
+    p.end();
+  });
+
+  it('does not take a "haan" spoken over the summary as consent', async () => {
+    const p = phone();
+    await p.start();
+    await p.key('1');
+    await p.key('1');
+    await p.say('तीन हफ़्ते से नीचे सफ़ेद पानी आ रहा है, बहुत खुजली भी है');
+    await p.key('#');
+    await p.key('#');
+    p.held.on = true; // the summary is still playing
+    await p.key('#');
+    expect(p.said).toContain(lines.summary_intro.hi);
+    await p.say('हाँ');
+    expect(p.store.status('apt-sunita').body.status).toBe('none');
     p.end();
   });
 });

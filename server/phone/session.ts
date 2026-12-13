@@ -9,7 +9,7 @@ import { aiCapabilities, type createExtractor, type createSpeech } from '../rout
 import type { Store } from '../store';
 import type { createUnderstand } from '../understand';
 import { BYTES_PER_MS, RATE, Turn, chunks, stripWav, wav } from './audio';
-import { type Choice, LANG_KEYS, type LineKey, appointmentText, chosenLanguage, keyWord, languageChoices, medicineTexts, menuChoice, patientFor, phoneLine } from './menu';
+import { type Choice, type LineKey, appointmentText, keyWord, medicineTexts, menuChoice, patientFor, phoneLine } from './menu';
 
 export interface Socket {
   send(data: string): void;
@@ -100,7 +100,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
   let streamSid = '';
   let patient = '';
   let lang: Lang = 'hi';
-  let stage: 'starting' | 'language' | 'menu' | 'intake' = 'starting';
+  let stage: 'starting' | 'menu' | 'intake' = 'starting';
   let machine: MachineState | undefined;
   let closed = false;
 
@@ -112,6 +112,8 @@ export function createCall(socket: Socket, deps: CallDeps) {
 
   const turn = new Turn();
   let listening = false;
+  /** She spoke over a line: kept until words come out of it, so a "haan" after a cut summary is not consent. */
+  let barged = false;
   let pending = 0; // turns still being written out
   let failures = 0;
   let inbox: Promise<void> = Promise.resolve();
@@ -218,10 +220,11 @@ export function createCall(socket: Socket, deps: CallDeps) {
 
   async function speak(line: Say) {
     silence.on = false;
-    // She is not listened to while we talk, except once the question is asked: she may well answer
-    // straight over the key hint or the reminder.
-    listening = Boolean(line.afterQuestion);
-    if (!line.afterQuestion) turn.reset();
+    // She may answer straight over us. Not through a line that must be heard in full, and not while only a
+    // key may wake the call (paused, not alone, called back): someone else may be holding the phone.
+    const deaf = Boolean(resumed || machine?.paused || machine?.phase === 'waitAlone');
+    listening = !deaf && (line.interruptible || Boolean(line.afterQuestion));
+    if (!listening) turn.reset();
     let done = () => {};
     const finished = new Promise<void>((resolve) => (done = resolve));
     const me = { ...line, done, cut: false };
@@ -243,7 +246,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
     if (current === me) current = undefined;
   }
 
-  /** A key over a line: stop it and drop the lines still waiting to be said. */
+  /** A key or her voice over a line: stop it and drop the lines still waiting to be said. */
   function cut() {
     if (!current) return;
     current.cut = true;
@@ -416,10 +419,6 @@ export function createCall(socket: Socket, deps: CallDeps) {
     push(menu());
   }
 
-  function askLanguage() {
-    push(...languageChoices.map((c): Say => ({ type: 'line', text: c.text, lang: c.lang, interruptible: true, fixed: true, afterQuestion: true })));
-  }
-
   const MENU_KEYS: Record<string, Choice> = { '1': 'tell', '2': 'time', '3': 'medicines', '9': 'repeat' };
 
   function choose(choice: Choice | null) {
@@ -459,12 +458,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
     if (current && !current.interruptible) return; // privacy, consent and closing lines are heard in full
     const over = Boolean(current) && !current!.afterQuestion;
     cut();
-    if (stage === 'language') {
-      const chosen = LANG_KEYS[digit];
-      if (!chosen) return askLanguage();
-      lang = chosen;
-      return toMenu();
-    }
+    barged = false;
     if (stage === 'menu') return choose(MENU_KEYS[digit] ?? null);
     // What she said just before the key goes first.
     const said = turn.take();
@@ -482,30 +476,26 @@ export function createCall(socket: Socket, deps: CallDeps) {
   function hear(said: Buffer) {
     pending++;
     const asked = stage;
-    const l = asked === 'language' ? 'auto' : (machine?.lang ?? lang);
+    const l = machine?.lang ?? lang;
+    const over = barged;
     const written = speech.transcribe(wav(said), 'audio/wav', l, env);
     inTurn(async () => {
       const r = await written;
       pending--;
       if (closed || asked !== stage) return; // a key or an ending got there first
-      const body = r.body as { text?: string; lang?: Lang | null };
+      const body = r.body as { text?: string };
       const text = r.code === 200 ? (body.text ?? '') : '';
       if (text) {
         failures = 0;
         silence.sec = 0;
-        if (stage === 'language') {
-          const chosen = chosenLanguage(text, body.lang ?? null);
-          if (!chosen) return;
-          cut();
-          lang = chosen;
-          toMenu();
-        } else if (stage === 'menu') {
+        barged = false;
+        if (stage === 'menu') {
           const choice = menuChoice(text);
           // Not while the menu is still being said, or its own echo would repeat it for ever.
           if (!choice) return current ? undefined : push(menu());
           cut();
           choose(choice);
-        } else dispatch({ type: 'utterance', text });
+        } else dispatch({ type: 'utterance', text, interrupted: over });
       } else if (r.code !== 200 && r.code !== 422) {
         failures++;
         push(own('sorry'), ...(failures >= 3 ? ([{ type: 'hangup' }] as Task[]) : [{ type: 'listen', mode: 'normal', fresh: true } as Task]));
@@ -520,18 +510,21 @@ export function createCall(socket: Socket, deps: CallDeps) {
       silence.sec = 0;
       silence.fired.clear();
     }
-    if (!done) return;
-    if (current?.afterQuestion) cut(); // she has answered: no need to finish
-    hear(done);
+    // She has started to answer: stop at once rather than finish the line.
+    if (current?.interruptible && !current.cut && turn.speaking) {
+      if (!current.afterQuestion) barged = true;
+      cut();
+    }
+    if (done) hear(done);
   }
 
   // Once a second: the silence marks of the intake, and giving up on a call nobody is on.
   const timer = setInterval(() => {
     if (current || running) return;
-    if (stage === 'language' || stage === 'menu') {
+    if (stage === 'menu') {
       if (pending) return;
       idle++;
-      if (idle === MENU_REPEAT_S) stage === 'menu' ? push(menu()) : askLanguage();
+      if (idle === MENU_REPEAT_S) push(menu());
       else if (idle >= MENU_GIVE_UP_S) push(own('goodbye', false), { type: 'hangup' });
       return;
     }
@@ -575,8 +568,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
         if (!id) return push(own('unregistered', false), { type: 'hangup' });
         patient = id;
         if (resume()) return;
-        stage = 'language';
-        askLanguage();
+        toMenu(); // calls are in Hindi: no language question
         break;
       }
       case 'media':

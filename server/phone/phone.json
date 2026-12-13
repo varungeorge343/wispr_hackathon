@@ -1,11 +1,5 @@
 {
   "_note": "Lines only the phone needs. Hindi, Tamil, Bengali and Marathi are prototype translations, not yet checked by native speakers or a clinician. Keys also work; only waking a paused call asks for one.",
-  "choose_language": {
-    "hi": "हिन्दी के लिए, हिन्दी बोलिए।",
-    "ta": "தமிழுக்கு, தமிழ் என்று சொல்லுங்கள்.",
-    "bn": "বাংলার জন্য, বাংলা বলুন।",
-    "mr": "मराठीसाठी, मराठी म्हणा."
-  },
   "lines": {
     "unregistered": {
       "hi": "यह नंबर यहाँ दर्ज नहीं है। अपने क्लिनिक से बात कीजिए।",
