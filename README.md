@@ -59,7 +59,7 @@ npm run check    # typecheck, tests, build
 
 ### Optional: phone line for a button phone
 
-A woman without a smartphone calls a number and speaks: no key has to be pressed. She names her language (हिन्दी, தமிழ், বাংলা or मराठी), then says what she wants: `बताना` to tell or add to her problem, `समय` for her appointment, `दवाई` for her medicines (or the same in her language), `बस` to hang up. The one exception: after "ruko", a long silence or "not alone", only a key press wakes the call. Keys also work as a backup: 1 to 4 for the language; 1, 2, 3 and 9 (again) on the menu; inside the intake 1 yes, 2 no, `#` finished, `*` again. It runs the same conversation engine and the same store as the web app.
+A woman without a smartphone calls a number and speaks: no key has to be pressed. The call is in Hindi. She says what she wants, and may answer over the menu or a question, which stops at once: `बताना` to tell or add to her problem, `समय` for her appointment, `दवाई` for her medicines, `बस` to hang up. The one exception: after "ruko", a long silence or "not alone", only a key press wakes the call. The greeting, privacy, consent and closing lines are always heard in full. Keys also work as a backup: 1, 2, 3 and 9 (again) on the menu; inside the intake 1 yes, 2 no, `#` finished, `*` again. It runs the same conversation engine and the same store as the web app.
 
 It needs `SARVAM_API_KEY` (there is no browser speech on a call) and two more values in `.env`:
 

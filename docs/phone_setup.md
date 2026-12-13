@@ -69,13 +69,12 @@ npm run dev
 node --import tsx server/phone/simulate.ts
 ```
 
-**Check:** it prints `Connected.` and you hear the language question.
+**Check:** it prints `Connected.` and you hear the menu, in Hindi.
 
-**2.3** Type each of these, pressing Enter, **after the app has finished speaking**:
+**2.3** Type each of these, pressing Enter. The call opens on the Hindi menu:
 
 | You type | What happens |
 |---|---|
-| `हिन्दी` | It reads the menu |
 | `बताना` | It asks if you are alone |
 | `हाँ` | It asks what is troubling you |
 | `तीन हफ़्ते से नीचे सफ़ेद पानी आ रहा है, बहुत खुजली भी है` | It asks a follow-up |
@@ -85,7 +84,7 @@ node --import tsx server/phone/simulate.ts
 | `दवाई` | Medicines (none yet) |
 | `बस` | Goodbye, the line closes |
 
-If typing Hindi is awkward, keys do the same: `1` (Hindi), `1` (tell), `1` (yes), then type the problem, `#`, and `1` to send.
+If typing Hindi is awkward, keys do the same: `1` (tell), `1` (yes), then type the problem, `#`, and `1` to send.
 
 ---
 
@@ -177,9 +176,9 @@ Phone call connected
 Phone audio: ..., 8000 Hz
 ```
 
-and you hear: "हिन्दी के लिए, हिन्दी बोलिए…"
+and you hear: "अपनी तकलीफ़ बताने के लिए, बताना बोलिए…"
 
-Then speak what you typed in Part 2. Wait for each line to finish before answering.
+Then speak what you typed in Part 2. You may answer over the menu or a question, and it stops. The greeting, privacy and consent lines play in full: answer after them. Use the handset, not the speakerphone, or the app may hear its own voice and cut itself off.
 
 ### See it on the doctor's side
 
@@ -210,7 +209,7 @@ The app uses demo dates, so the call says 30 November. Restarting the app clears
 | It went quiet and waits | Long silence, "ruko" or "not alone" | Press any key |
 | It does not understand a word | Short words can be misheard | Say it again, or press the key |
 
-Keys, if speech fails: language `1` Hindi, `2` Tamil, `3` Bengali, `4` Marathi. Menu `1` tell, `2` time, `3` medicines, `9` again. In the intake `1` yes, `2` no, `#` finished, `*` repeat.
+Keys, if speech fails: menu `1` tell, `2` time, `3` medicines, `9` again. In the intake `1` yes, `2` no, `#` finished, `*` repeat.
 
 **Not yet tried on a real Exotel call:** that Exotel accepts the password inside the URL, that the call hangs up when the app closes it, and the audio rate. If Exotel refuses the URL, that is the first thing to report.
 
