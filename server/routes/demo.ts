@@ -13,6 +13,11 @@ router.post('/state', (req, res) => {
   res.status(r.code).json(r.body);
 });
 
+router.post('/booking', (req, res) => {
+  store.setUnbooked((req.body as { unbooked?: unknown })?.unbooked === true);
+  res.json({ ok: true });
+});
+
 router.post('/appointment', (req, res) => {
   const r = store.setAppointmentStatus(req.body);
   res.status(r.code).json(r.body);

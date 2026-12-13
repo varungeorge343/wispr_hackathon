@@ -1,0 +1,37 @@
+/* Dev B: pharmacy counter. Same world as the other views: lime-wash, paper, soot ink, kaavi for the one action. */
+main:has(> .pharmacy) { max-width: 960px; padding: 28px 24px; }
+
+.pharmacy { display: grid; gap: 18px; color: #24201f; font-family: "Mukta", "Noto Sans Devanagari", "Segoe UI", system-ui, sans-serif; }
+.pharmacy h1, .pharmacy h2, .pharmacy h3, .pharmacy p, .pharmacy dl, .pharmacy dd { margin: 0; }
+.pharmacy__head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+.pharmacy__head h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; margin-right: auto; }
+.pharmacy input, .pharmacy select { font: inherit; background: #fff; color: #24201f; border: 1px solid #b9bfb5; border-radius: 6px; padding: 7px 10px; margin-left: 6px; }
+.pharmacy :focus-visible { outline: 2px solid #2b3a67; outline-offset: 2px; }
+.pharmacy__error { color: #a3161e; font-weight: 600; }
+.pharmacy__empty, .bill__muted { color: #4f4946; }
+
+.bill { background: #fbfcfa; border: 1px solid #d6dbd2; border-radius: 8px; padding: 18px 20px; box-shadow: 0 1px 2px rgb(36 32 31 / 0.05); display: grid; gap: 10px; }
+.bill h2 { font-size: 1.35rem; font-weight: 700; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.bill h2 span { font-size: 0.9rem; font-weight: 400; color: #4f4946; }
+.bill h3 { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #4f4946; margin-top: 6px; }
+.bill__items, .bill__history { list-style: none; margin: 0; padding: 0; }
+.bill__item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 24px; align-items: center; padding: 12px 0; border-top: 1px solid #e7ebe5; }
+.bill__name { font-weight: 700; font-size: 1.05rem; }
+.bill__counts { display: flex; gap: 16px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.bill__counts dt { font-size: 0.78rem; color: #4f4946; }
+.bill__counts dd { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+.bill__sell { display: flex; gap: 8px; align-items: center; }
+.pharmacy .bill__sell input { width: 72px; }
+.bill__sell button { font: inherit; font-weight: 700; background: #7e2f22; color: #f6ede6; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+.bill__sell button:hover { background: #5e2219; }
+.bill__sell button:disabled { opacity: 0.5; cursor: default; }
+.bill__done { font-weight: 600; }
+.bill__history li { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 10px; padding: 5px 0; border-bottom: 1px solid #e7ebe5; font-variant-numeric: tabular-nums; }
+.bill__item > .pharmacy__error { grid-column: 1 / -1; }
+@media (max-width: 720px) {
+  main:has(> .pharmacy) { padding: 20px 16px; }
+  .bill__item { grid-template-columns: minmax(0, 1fr); }
+}
+
+.bill__undo { min-height: 36px; padding: 4px 12px; margin-bottom: 8px; border: 1px solid currentColor; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.bill__undo:disabled { opacity: 0.5; }

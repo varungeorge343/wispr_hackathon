@@ -290,6 +290,12 @@ A closed sikku kolam drawn on a canvas: a pulli grid of 3px dots (idle grey #a9b
 ### Mic Button (patient)
 A 128px kaavi disc with a 52px inline SVG mic (48px pause bars while active). States: speaking, deep kaavi with a 1.8s breathe (scale 1.035); listening, indigo with a 1.8s expanding indigo ring; thinking, muted indigo #59658a; paused, warm grey #6e6763 with no shadow. Press scales to 0.96. Reduced motion stops breathe and ring.
 
+### Care, prescription and pharmacy
+- **Care screen:** one column, 1.1rem type, paper cards. Each medicine: the reason first and largest, `1-0-1` in tabular figures, three slot tiles (sunrise, sun, moon; solid border when taken, dashed when not), a plate-and-pill picture for food (kaavi when before food), a full-width Listen button. Never rely on colour alone.
+- **Added later:** an indigo dot with the word "New" (her voice is indigo), and an indigo-bordered block above the brief.
+- **Unread prescription field:** the turmeric "Confirm" word.
+- **Pharmacy counter:** large prescribed / sold / left numerals, kaavi for Record sale only.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -305,7 +311,7 @@ A 128px kaavi disc with a 52px inline SVG mic (48px pause bars while active). St
 ### Don't:
 - **Don't** use coloured pills, badges or tinted status rows; that is the EHR dashboard this world refuses.
 - **Don't** use turmeric as a fill, highlight or decoration.
-- **Don't** add text, labels or captions to the patient phone screen.
+- **Don't** add text, labels or captions to the patient phone screen (the Care screen is separate and does carry words).
 - **Don't** introduce a second typeface or system display font.
 - **Don't** give a container more than the soft lift unless it is a dialog or the phone mock.
 - **Don't** show that anything was removed from the brief.

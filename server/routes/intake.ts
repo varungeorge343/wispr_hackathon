@@ -9,6 +9,16 @@ router.post('/approve', (req, res) => {
   res.status(r.code).json(r.body);
 });
 
+router.post('/add', (req, res) => {
+  const r = store.add(req.body);
+  res.status(r.code).json(r.body);
+});
+
+router.post('/book', (req, res) => {
+  const r = store.book(req.body);
+  res.status(r.code).json(r.body);
+});
+
 router.post('/withdraw', (req, res) => {
   const r = store.withdraw(req.body);
   res.status(r.code).json(r.body);

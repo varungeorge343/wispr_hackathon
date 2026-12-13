@@ -31,11 +31,6 @@
 }
 body { font-family: var(--font); background: var(--lime); color: var(--soot); }
 ::selection { background: var(--turmeric-bg); color: var(--soot); }
-.switch { background: var(--soot); border-bottom: 0; gap: 4px; padding: 8px; }
-.switch a { color: #d9d3cf; font-weight: 500; letter-spacing: 0.01em; border-radius: 6px; padding: 6px 16px; }
-.switch a:hover { color: #fff; }
-.switch a[aria-current='page'] { background: var(--kaavi); color: var(--kaavi-ink); }
-.switch a:focus-visible { outline: 2px solid var(--turmeric); outline-offset: 2px; }
 main:has(> .doctor) { max-width: none; padding: 0; }
 
 /* The pulli grid: faint dots on the lime-washed ground. */
@@ -236,6 +231,7 @@ main:has(> .doctor) { max-width: none; padding: 0; }
   .rail__head .rail__clock { margin: 0 0 0 auto; font-size: 1.3rem; }
   .day { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }
   .day::before { display: none; }
+  .day__date { grid-column: 1 / -1; padding: 4px 0 0; }
   .slot { grid-template-columns: 1fr; padding: 0; }
   .slot { position: relative; }
   .slot__node { position: absolute; top: 10px; right: 10px; margin: 0; }
@@ -253,3 +249,38 @@ main:has(> .doctor) { max-width: none; padding: 0; }
   .brief__foot { position: static; margin: 8px 0 0; border-radius: 6px; box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) { .doctor * { transition: none !important; } }
+
+/* ---------- added later: her own addition, so indigo ---------- */
+.day__date { padding: 14px 0 4px 28px; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #e6cfc4; position: relative; }
+.added { background: var(--paper); border: 1px solid var(--indigo); border-radius: 6px; padding: 14px 20px; display: grid; gap: 8px; }
+.added h3, .rx h3 { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--soot-2); }
+.added ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.added li { display: grid; grid-template-columns: 16px 1fr; gap: 10px; align-items: baseline; }
+.new-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--indigo); justify-self: center; }
+.new { display: inline-flex; align-items: center; gap: 4px; margin: 0 6px; font-size: 0.85rem; font-weight: 700; color: var(--indigo); white-space: nowrap; }
+
+/* ---------- prescription ---------- */
+.rx { max-width: 1120px; margin-top: 18px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 18px 20px; display: grid; gap: 12px; box-shadow: 0 1px 2px rgb(36 32 31 / 0.05); }
+.brief .rx { margin-top: 0; }
+.rx label { display: grid; gap: 3px; font-size: 0.85rem; color: var(--soot-2); align-content: start; }
+.rx input, .rx select, .rx textarea { font: inherit; font-size: 1rem; color: var(--soot); background: #fff; border: 1px solid #b9bfb5; border-radius: 6px; padding: 7px 10px; min-width: 0; width: 100%; box-sizing: border-box; }
+.rx select:disabled { background: var(--lime); }
+.rx textarea { resize: vertical; }
+.rx__actions { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.rx__row { border: 0; border-top: 1px solid var(--rule); margin: 0; padding: 12px 0 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.rx__row legend { font-weight: 700; padding: 0; }
+.rx .flag { margin: 0 0 0 4px; }
+.rx__name { grid-column: span 2; }
+.rx__preview { grid-column: 1 / -1; background: var(--lime); border-radius: 6px; padding: 8px 12px; }
+.rx__remove { justify-self: start; }
+.rx .rx__lang { display: inline-flex; align-items: center; gap: 6px; }
+.rx__lang select { width: auto; }
+.rx button:disabled { opacity: 0.5; cursor: default; }
+@media (max-width: 420px) { .rx__name { grid-column: 1 / -1; } }
+
+/* dictation checks */
+.rx__heard, .rx__warn, .rx__sold { grid-column: 1 / -1; margin: 0; }
+.rx__heard { color: var(--muted, #555); font-style: italic; overflow-wrap: anywhere; }
+.rx__warn { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid currentColor; border-radius: 8px; font-weight: 600; }
+.rx__warn input { width: auto; margin-top: 3px; }
+.rx__sold { padding: 8px 0; overflow-wrap: anywhere; }

@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PATIENT_APPOINTMENT_ID } from '../../../shared/seed';
 import type { AiCapabilities, DemoState, LocationState, OpsMetrics, ScheduleRow } from '../../../shared/types';
 import './demo.css';
 
 // Dev B: demo clock, location, cancel / no-show, reset (v4 section 13).
 
 const DAY = '2026-11-30';
+const NEXT_DAY = '2026-12-01';
+const TOMORROW_JUMPS: { time: string; note: string }[] = [
+  { time: '09:21', note: 'Lakshmi unlocked' },
+  { time: '09:51', note: '10:00 booking unlocked' },
+  { time: '15:51', note: '4:00 booking unlocked' },
+];
 const JUMPS: { time: string; note: string }[] = [
   { time: '15:30', note: 'Start of demo' },
   { time: '16:17', note: 'Previous patient may finish' },
@@ -29,6 +36,7 @@ const STATUS_LABEL: Record<ScheduleRow['status'], string> = {
   no_show: 'No-show',
 };
 
+const dayLabel = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 const label12 = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number);
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`;
@@ -51,6 +59,7 @@ export default function DemoPanel() {
   const refresh = useCallback(async () => {
     try {
       const [d, s, o, a] = await Promise.all([fetch('/api/demo/state'), fetch('/api/doctor/schedule'), fetch('/api/demo/ops'), fetch('/api/ai/capabilities')]);
+      if (![d, s, o, a].every((r) => r.ok)) throw new Error();
       setState((await d.json()) as DemoState);
       setRows((await s.json()) as ScheduleRow[]);
       setOps((await o.json()) as OpsMetrics);
@@ -76,8 +85,10 @@ export default function DemoPanel() {
     void refresh();
   };
 
-  const setClock = (hhmm: string) => act(`Clock set to ${label12(hhmm)}`, () => post('/api/demo/state', { now: `${DAY}T${hhmm}:00+05:30` }));
+  const setClock = (hhmm: string, day = state?.now.slice(0, 10) ?? DAY) => act(`Clock set to ${label12(hhmm)}, ${dayLabel(day)}`, () => post('/api/demo/state', { now: `${day}T${hhmm}:00+05:30` }));
   const now = state?.now.slice(11, 16);
+  const tomorrow = state?.now.startsWith(NEXT_DAY);
+  const unbooked = rows.length > 0 && !rows.some((r) => r.appointment_id === PATIENT_APPOINTMENT_ID && r.slot_start.startsWith(DAY));
 
   return (
     <section className="demo">
@@ -88,10 +99,19 @@ export default function DemoPanel() {
         <section className="card card--clock" aria-labelledby="clock-h">
           <h2 id="clock-h">Clock</h2>
           <p className="demo__now" aria-live="polite">{now ? label12(now) : '—'}</p>
-          <p className="muted">30 Nov 2026. Unlock and deletion rules run on every clock change.</p>
+          <p className="muted">{state ? dayLabel(state.now) : '—'} 2026. Unlock and deletion rules run on every clock change.</p>
           <div className="jumps">
             {JUMPS.map((j) => (
-              <button key={j.time} type="button" className={`jump${now === j.time ? ' jump--on' : ''}`} onClick={() => setClock(j.time)}>
+              <button key={j.time} type="button" className={`jump${!tomorrow && now === j.time ? ' jump--on' : ''}`} onClick={() => setClock(j.time, DAY)}>
+                <span className="jump__t">{label12(j.time)}</span>
+                <span className="jump__n">{j.note}</span>
+              </button>
+            ))}
+          </div>
+          <p className="muted">Tomorrow, {dayLabel(NEXT_DAY)}</p>
+          <div className="jumps">
+            {TOMORROW_JUMPS.map((j) => (
+              <button key={j.time} type="button" className={`jump${tomorrow && now === j.time ? ' jump--on' : ''}`} onClick={() => setClock(j.time, NEXT_DAY)}>
                 <span className="jump__t">{label12(j.time)}</span>
                 <span className="jump__n">{j.note}</span>
               </button>
@@ -131,6 +151,14 @@ export default function DemoPanel() {
 
         <section className="card card--wide" aria-labelledby="apt-h">
           <h2 id="apt-h">Appointments</h2>
+          <label className="loc">
+            <input
+              type="checkbox"
+              checked={unbooked}
+              onChange={() => act(unbooked ? 'Sunita booked at 4:30 again' : 'Sunita has no appointment: the voice flow will offer times', () => post('/api/demo/booking', { unbooked: !unbooked }))}
+            />
+            Sunita not booked yet (she picks a time tomorrow by voice)
+          </label>
           <table className="apts">
             <thead>
               <tr>
@@ -144,7 +172,7 @@ export default function DemoPanel() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.appointment_id}>
-                  <td>{label12(r.slot_start.slice(11, 16))}</td>
+                  <td>{label12(r.slot_start.slice(11, 16))}, {dayLabel(r.slot_start)}</td>
                   <td>{r.patient_name}</td>
                   <td>{STATUS_LABEL[r.status]}</td>
                   <td>{r.intake === 'none' ? '—' : r.intake === 'locked' ? `Locked until ${label12(r.unlock_at!.slice(11, 16))}` : 'Unlocked'}</td>

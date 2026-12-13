@@ -173,6 +173,12 @@ function limiter(now: () => number) {
   };
 }
 
+/** How a spoken line comes back. A phone call needs raw 8 kHz samples; the browser takes MP3. */
+export interface SpeechFormat {
+  codec: 'mp3' | 'linear16';
+  rate?: number;
+}
+
 const isLang = (v: unknown): v is Lang => typeof v === 'string' && Object.hasOwn(LANGUAGES, v);
 
 export function createSpeech(send: Send = fetch, now: () => number = Date.now) {
@@ -215,7 +221,7 @@ export function createSpeech(send: Send = fetch, now: () => number = Date.now) {
     },
 
     /** One line of the app to audio. */
-    async speak(body: unknown, env: Env = process.env): Promise<{ code: number; body: object; audio?: Buffer }> {
+    async speak(body: unknown, env: Env = process.env, format: SpeechFormat = { codec: 'mp3' }): Promise<{ code: number; body: object; audio?: Buffer }> {
       const apiKey = key(env);
       if (!apiKey) return NO_KEY;
       const { text, lang } = (body ?? {}) as { text?: unknown; lang?: unknown };
@@ -226,7 +232,7 @@ export function createSpeech(send: Send = fetch, now: () => number = Date.now) {
           method: 'POST',
           signal: AbortSignal.timeout(SPEECH_TIMEOUT_MS),
           headers: { 'Content-Type': 'application/json', 'api-subscription-key': apiKey },
-          body: JSON.stringify({ text, language_code: CODES[lang], model: 'bulbul:v4-flash', speaker: VOICES[lang], pace: 1, temperature: 0.01, output_audio_codec: 'mp3' }),
+          body: JSON.stringify({ text, language_code: CODES[lang], model: 'bulbul:v4-flash', speaker: VOICES[lang], pace: 1, temperature: 0.01, output_audio_codec: format.codec, ...(format.rate ? { speech_sample_rate: format.rate } : {}) }),
         });
         if (!res.ok) throw new Error(String(res.status));
         const { audios } = (await res.json()) as { audios?: string[] };

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { DOCTOR } from '../../../shared/seed';
 import type { CoverageItem, DemoState, DoctorBrief, ScheduleRow, Term } from '../../../shared/types';
 import { askNow, complaint, facts, soapNote } from './brief';
+import Prescription, { hasUnsaved } from './Prescription';
 import './doctor.css';
 
 // Dev B: schedule and brief (v4 sections 2.4, 6 and 16).
@@ -17,6 +18,7 @@ export function clockTime(iso: string): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${m}`;
 }
 const ampm = (iso: string) => `${clockTime(iso)} ${Number(iso.slice(11, 13)) >= 12 ? 'pm' : 'am'}`;
+const dayName = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
 async function post(url: string, body: unknown) {
   return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -26,7 +28,7 @@ type BriefView =
   | { kind: 'none' }
   | { kind: 'loading'; id: string }
   | { kind: 'locked'; id: string; unlock_at: string }
-  | { kind: 'gone'; id: string; why: string }
+  | { kind: 'gone'; id: string; why: string; waiting?: boolean } // waiting: nothing sent yet
   | { kind: 'open'; id: string; brief: DoctorBrief };
 
 const STATUS_LABEL: Record<ScheduleRow['status'], string> = {
@@ -48,6 +50,8 @@ export default function DoctorView() {
   const [view, setView] = useState<BriefView>({ kind: 'none' });
   const [walkthrough, setWalkthrough] = useState(false);
   const [error, setError] = useState('');
+  /** An action that loses something is asked for twice. */
+  const [confirm, setConfirm] = useState<{ action: string; why: string } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -60,6 +64,10 @@ export default function DoctorView() {
       if (schedule.some((r) => r.intake !== 'none') && !localStorage.getItem(WALKTHROUGH_KEY)) setWalkthrough(true);
       // An open brief disappears the moment it is deleted anywhere.
       setView((v) => {
+        if (v.kind === 'gone' && v.waiting && schedule.some((x) => x.appointment_id === v.id && x.intake !== 'none')) {
+          const r = schedule.find((x) => x.appointment_id === v.id)!;
+          return r.intake === 'unlocked' ? { kind: 'loading', id: v.id } : { kind: 'locked', id: v.id, unlock_at: r.unlock_at ?? r.slot_start };
+        }
         if (v.kind !== 'open' && v.kind !== 'locked') return v;
         const r = schedule.find((x) => x.appointment_id === v.id);
         if (!r || r.intake === 'none') return { kind: 'gone', id: v.id, why: 'This brief has been deleted.' };
@@ -80,7 +88,7 @@ export default function DoctorView() {
   const select = (r: ScheduleRow) => {
     if (r.intake === 'unlocked') setView({ kind: 'loading', id: r.appointment_id });
     else if (r.intake === 'locked') setView({ kind: 'locked', id: r.appointment_id, unlock_at: r.unlock_at ?? r.slot_start });
-    else setView({ kind: 'gone', id: r.appointment_id, why: `No intake from ${r.patient_name}.` });
+    else setView({ kind: 'gone', id: r.appointment_id, why: `No intake from ${r.patient_name}.`, waiting: r.status === 'booked' });
   };
 
   const loadingId = view.kind === 'loading' ? view.id : null;
@@ -88,24 +96,44 @@ export default function DoctorView() {
     if (!loadingId) return;
     let live = true;
     void (async () => {
-      const res = await fetch(`/api/doctor/brief/${loadingId}`);
-      if (!live) return;
-      if (res.status === 423) setView({ kind: 'locked', id: loadingId, unlock_at: ((await res.json()) as { unlock_at: string }).unlock_at });
-      else if (res.ok) setView({ kind: 'open', id: loadingId, brief: (await res.json()) as DoctorBrief });
-      else setView({ kind: 'gone', id: loadingId, why: 'There is no intake for this appointment.' });
+      try {
+        const res = await fetch(`/api/doctor/brief/${loadingId}`);
+        if (!live) return;
+        if (res.status === 423) setView({ kind: 'locked', id: loadingId, unlock_at: ((await res.json()) as { unlock_at: string }).unlock_at });
+        else if (res.ok) setView({ kind: 'open', id: loadingId, brief: (await res.json()) as DoctorBrief });
+        else setView({ kind: 'gone', id: loadingId, why: 'There is no intake for this appointment.' });
+      } catch {
+        if (live) setView({ kind: 'gone', id: loadingId, why: 'Cannot reach the server. Choose the patient again.' });
+      }
     })();
     return () => {
       live = false;
     };
   }, [loadingId]);
 
+  /** True when the action may go ahead: nothing would be lost, or it was asked for twice. */
+  const sure = (action: string, why: string) => {
+    if (!why || confirm?.action === action) {
+      setConfirm(null);
+      return true;
+    }
+    setConfirm({ action, why });
+    return false;
+  };
   const start = async (id: string) => {
-    await post('/api/doctor/start', { appointment_id: id });
+    const other = rows.find((r) => r.status === 'in_consult' && r.appointment_id !== id);
+    if (!sure(`start:${id}`, other ? `This also ends ${other.patient_name}’s consultation and deletes that brief. Press Start again to go ahead.` : '')) return;
+    await post('/api/doctor/start', { appointment_id: id }).catch(() => setError('Cannot reach the server.'));
     void refresh();
   };
   const end = async (id: string) => {
-    await post('/api/doctor/end', { appointment_id: id });
-    setView((v) => ('id' in v && v.id === id ? { kind: 'gone', id, why: 'Consultation ended. The brief has been deleted.' } : v));
+    if (!sure(`end:${id}`, hasUnsaved(id) ? 'The prescription is not saved yet. Press End again to end without saving it.' : '')) return;
+    try {
+      await post('/api/doctor/end', { appointment_id: id });
+      setView((v) => ('id' in v && v.id === id ? { kind: 'gone', id, why: 'Consultation ended. The brief has been deleted.' } : v));
+    } catch {
+      setError('Cannot reach the server.');
+    }
     void refresh();
   };
 
@@ -115,13 +143,14 @@ export default function DoctorView() {
   };
 
   const selected = 'id' in view ? view.id : null;
+  const openRow = rows.find((r) => r.appointment_id === selected && (r.status === 'booked' || r.status === 'in_consult' || r.status === 'completed'));
 
   return (
     <section className="doctor">
       <aside className="rail" aria-label="Today's appointments">
         <header className="rail__head">
           <h1>{DOCTOR.name}</h1>
-          <p>Gynaecology OPD · 30 Nov</p>
+          <p>Gynaecology OPD{demo && ` · ${dayName(demo.now)}`}</p>
           {demo && (
             <p className="rail__clock" aria-label="Current time">
               {ampm(demo.now)}
@@ -133,22 +162,34 @@ export default function DoctorView() {
             {error}
           </p>
         )}
+        {confirm && (
+          <p className="rail__error" role="alert">
+            {confirm.why}
+          </p>
+        )}
         <ol className="day">
-          {rows.map((r) => (
-            <Slot
-              key={r.appointment_id}
-              row={r}
-              selected={selected === r.appointment_id}
-              onSelect={() => select(r)}
-              onStart={() => start(r.appointment_id)}
-              onEnd={() => end(r.appointment_id)}
-            />
+          {rows.map((r, i) => (
+            <Fragment key={r.appointment_id}>
+              {r.slot_start.slice(0, 10) !== (rows[i - 1]?.slot_start ?? demo?.now ?? r.slot_start).slice(0, 10) && <li className="day__date">{dayName(r.slot_start)}</li>}
+              <Slot
+                row={r}
+                selected={selected === r.appointment_id}
+                onSelect={() => select(r)}
+                onStart={() => start(r.appointment_id)}
+                onEnd={() => end(r.appointment_id)}
+              />
+            </Fragment>
           ))}
         </ol>
       </aside>
 
       <div className="work">
-        <BriefPanel view={view} rows={rows} onEnd={end} />
+        <BriefPanel
+          view={view}
+          rows={rows}
+          onEnd={end}
+          rx={openRow && <Prescription key={openRow.appointment_id} appointmentId={openRow.appointment_id} name={openRow.patient_name} />}
+        />
       </div>
 
       {walkthrough && <Walkthrough onClose={closeWalkthrough} />}
@@ -171,7 +212,7 @@ function Slot({ row: r, selected, onSelect, onStart, onEnd }: { row: ScheduleRow
           {r.status !== 'booked' && <span className="slot__status">{STATUS_LABEL[r.status]}</span>}
           {intake && <span className={`slot__intake${r.intake === 'unlocked' ? ' slot__intake--open' : ''}`}>{intake}</span>}
         </button>
-        {selected && r.status === 'booked' && (
+        {selected && r.status === 'booked' && r.intake !== 'locked' && (
           <button type="button" className="rbtn" onClick={onStart}>
             Start consultation
           </button>
@@ -195,7 +236,7 @@ function Quiet({ title, children }: { title: string; children?: React.ReactNode 
   );
 }
 
-function BriefPanel({ view, rows, onEnd }: { view: BriefView; rows: ScheduleRow[]; onEnd: (id: string) => void }) {
+function BriefPanel({ view, rows, onEnd, rx }: { view: BriefView; rows: ScheduleRow[]; onEnd: (id: string) => void; rx: React.ReactNode }) {
   if (view.kind === 'none') {
     const ready = rows.filter((r) => r.intake !== 'none');
     return (
@@ -207,14 +248,24 @@ function BriefPanel({ view, rows, onEnd }: { view: BriefView; rows: ScheduleRow[
   if (view.kind === 'loading') return <Quiet title="Opening the brief…" />;
   if (view.kind === 'locked') {
     return (
-      <Quiet title={`Locked until ${clockTime(view.unlock_at)}.`}>
-        <p>Nothing in this brief can be read before then.</p>
-      </Quiet>
+      <>
+        <Quiet title={`Locked until ${clockTime(view.unlock_at)}.`}>
+          <p>Nothing in this brief can be read before then.</p>
+        </Quiet>
+        {rx}
+      </>
     );
   }
-  if (view.kind === 'gone') return <Quiet title={view.why} />;
+  if (view.kind === 'gone') {
+    return (
+      <>
+        <Quiet title={view.why} />
+        {rx}
+      </>
+    );
+  }
 
-  return <Brief key={view.id} id={view.id} brief={view.brief} name={rows.find((r) => r.appointment_id === view.id)?.patient_name ?? 'Patient'} onEnd={onEnd} />;
+  return <Brief key={view.id} id={view.id} brief={view.brief} name={rows.find((r) => r.appointment_id === view.id)?.patient_name ?? 'Patient'} onEnd={onEnd} rx={rx} />;
 }
 
 /** How many questions the "Ask now" panel shows before the doctor opens the rest. */
@@ -222,7 +273,7 @@ const ASK_SHOWN = 5;
 const CONF_SIZE = { High: 'lg', Medium: 'md', Low: 'lg' } as const;
 
 /** Three zones: what it is (2 seconds), what to confirm and ask (5 seconds), the full history. */
-function Brief({ id, brief, name, onEnd }: { id: string; brief: DoctorBrief; name: string; onEnd: (id: string) => void }) {
+function Brief({ id, brief, name, onEnd, rx }: { id: string; brief: DoctorBrief; name: string; onEnd: (id: string) => void; rx: React.ReactNode }) {
   const [allAsks, setAllAsks] = useState(false);
   const [copied, setCopied] = useState('');
   const [rated, setRated] = useState<boolean | null>(null);
@@ -230,6 +281,8 @@ function Brief({ id, brief, name, onEnd }: { id: string; brief: DoctorBrief; nam
   const asks = askNow(brief);
   const shown = allAsks ? asks : asks.slice(0, ASK_SHOWN);
   const line = facts(brief);
+  const newTerms = new Set(brief.updates?.flatMap((u) => u.new_terms));
+  const newItems = new Set(brief.updates?.flatMap((u) => u.new_item_ids));
 
   const copy = async () => {
     try {
@@ -262,6 +315,22 @@ function Brief({ id, brief, name, onEnd }: { id: string; brief: DoctorBrief; nam
         </p>
       )}
 
+      {brief.updates && (
+        <section className="added" aria-labelledby="added-h">
+          <h3 id="added-h">Added after she first sent it</h3>
+          <ul>
+            {brief.updates.map((u) => (
+              <li key={u.at}>
+                <span className="new-dot" aria-hidden="true" />
+                <span>
+                  <b>{ampm(u.at)}, {dayName(u.at)}</b> {u.summary_en || u.new_terms.join(', ') || 'History updated.'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <header className="zone1">
         <h2 className="chief">{complaint(brief)}</h2>
         {line.length > 0 && (
@@ -280,7 +349,7 @@ function Brief({ id, brief, name, onEnd }: { id: string; brief: DoctorBrief; nam
           {brief.terms.length ? (
             <ul className="terms">
               {brief.terms.map((t) => (
-                <TermLine key={`${t.her_phrase}-${t.clinical_term}`} term={t} />
+                <TermLine key={`${t.her_phrase}-${t.clinical_term}`} term={t} fresh={newTerms.has(t.her_phrase)} />
               ))}
             </ul>
           ) : (
@@ -328,8 +397,10 @@ function Brief({ id, brief, name, onEnd }: { id: string; brief: DoctorBrief; nam
             <span><Dot mark="confirm" size="sm" /> Confirm</span>
           </p>
         </div>
-        <Checklist coverage={brief.coverage} confirmProblem={confirm.length > 0} />
+        <Checklist coverage={brief.coverage} confirmProblem={confirm.length > 0} fresh={newItems} />
       </section>
+
+      {rx}
 
       <footer className="brief__foot">
         <div className="foot__copy">
@@ -355,7 +426,13 @@ function Brief({ id, brief, name, onEnd }: { id: string; brief: DoctorBrief; nam
   );
 }
 
-function TermLine({ term }: { term: Term }) {
+const New = () => (
+  <span className="new">
+    <span className="new-dot" aria-hidden="true" /> New
+  </span>
+);
+
+function TermLine({ term, fresh }: { term: Term; fresh: boolean }) {
   const low = term.confidence === 'Low';
   const same = term.her_phrase === term.clinical_term;
   return (
@@ -370,6 +447,7 @@ function TermLine({ term }: { term: Term }) {
         )}
         {term.clinical_term} <span className="term__conf">({term.confidence}{term.source === 'model' ? ', AI' : ''})</span>
         {low && <span className="flag">Confirm</span>}
+        {fresh && <New />}
       </span>
     </li>
   );
@@ -386,7 +464,7 @@ const SECTIONS: { title: string; ids: RegExp }[] = [
 const STATUS_TEXT = { covered: 'Covered', did_not_share: 'Patient did not share', not_asked: 'Not asked' } as const;
 const MARK: Record<keyof typeof STATUS_TEXT, Mark> = { covered: 'covered', did_not_share: 'dns', not_asked: 'na' };
 
-function Checklist({ coverage, confirmProblem }: { coverage: DoctorBrief['coverage']; confirmProblem: boolean }) {
+function Checklist({ coverage, confirmProblem, fresh }: { coverage: DoctorBrief['coverage']; confirmProblem: boolean; fresh: Set<string> }) {
   return (
     <div className="checklist">
       {SECTIONS.map((sec) => {
@@ -397,7 +475,7 @@ function Checklist({ coverage, confirmProblem }: { coverage: DoctorBrief['covera
             <h4>{sec.title}</h4>
             <ul>
               {items.map((c) => (
-                <CheckLine key={c.item_id} item={c} confirm={c.item_id === 'C1' && c.status === 'covered' && confirmProblem} />
+                <CheckLine key={c.item_id} item={c} confirm={c.item_id === 'C1' && c.status === 'covered' && confirmProblem} fresh={fresh.has(c.item_id)} />
               ))}
             </ul>
           </div>
@@ -407,7 +485,7 @@ function Checklist({ coverage, confirmProblem }: { coverage: DoctorBrief['covera
   );
 }
 
-function CheckLine({ item, confirm }: { item: Omit<CoverageItem, 'status'> & { status: keyof typeof STATUS_TEXT }; confirm: boolean }) {
+function CheckLine({ item, confirm, fresh }: { item: Omit<CoverageItem, 'status'> & { status: keyof typeof STATUS_TEXT }; confirm: boolean; fresh: boolean }) {
   const mark: Mark = confirm ? 'confirm' : MARK[item.status];
   return (
     <li className={`check check--${mark}`}>
@@ -416,6 +494,7 @@ function CheckLine({ item, confirm }: { item: Omit<CoverageItem, 'status'> & { s
       <span className="check__answer">
         {item.status === 'covered' ? item.answer || 'Covered' : STATUS_TEXT[item.status]}
         {confirm && <span className="flag">Confirm</span>}
+        {fresh && <New />}
       </span>
     </li>
   );

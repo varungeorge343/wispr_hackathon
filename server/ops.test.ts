@@ -7,7 +7,7 @@ const unlock = { now: '2026-11-30T16:21:00+05:30' };
 
 describe('operations view: counts and events, never content', () => {
   it('starts empty', () => {
-    expect(createStore().ops()).toMatchObject({ booked: 3, created: 0, opened: 0, deleted: 0, withdrawn: 0, open_rate_pct: null, helpful_total: 0, audit: [], phrase_queue: [] });
+    expect(createStore().ops()).toMatchObject({ booked: 4, created: 0, opened: 0, deleted: 0, withdrawn: 0, open_rate_pct: null, helpful_total: 0, audit: [], phrase_queue: [] });
   });
 
   it('follows a brief from created to deleted', () => {

@@ -14,6 +14,15 @@ router.get('/brief/:appointmentId', (req, res) => {
   res.status(r.code).json(r.body);
 });
 
+router.get('/prescription/:appointmentId', (req, res) => {
+  res.set('Cache-Control', 'no-store').json(store.saved(req.params.appointmentId));
+});
+
+router.post('/prescription', (req, res) => {
+  const r = store.prescribe(req.body);
+  res.status(r.code).json(r.body);
+});
+
 router.post('/start', (req, res) => {
   const r = store.start(req.body);
   res.status(r.code).json(r.body);

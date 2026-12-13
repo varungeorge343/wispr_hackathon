@@ -64,6 +64,7 @@ describe('store rules', () => {
   it('deletes when the next consultation starts', () => {
     const { s } = setup();
     s.approve({ ...brief, appointment_id: 'apt-farida' });
+    s.setDemoState({ now: '2026-11-30T16:15:00+05:30' });
     s.start({ appointment_id: 'apt-farida' });
     s.start(SUNITA);
     expect(s.doctorBrief('apt-farida').code).toBe(404);
@@ -81,13 +82,13 @@ describe('store rules', () => {
       const b = setup();
       b.s.approve(brief);
       b.s.setAppointmentStatus({ appointment_id: 'apt-sunita', status });
-      expect(b.s.status('apt-sunita').body).toEqual({ status: 'none' });
+      expect(b.s.status('apt-sunita').body).toEqual({ status: 'none', closed: true });
     }
   });
 
   it('lets her replace or withdraw only before unlock, and send only before slot start', () => {
     const { s, clock } = setup();
-    expect((s.approve(brief).body as IntakeStatus).brief?.summary_en).toBe(brief.summary_en);
+    expect(s.approve(brief).body).toEqual({ status: 'locked' });
     expect(s.withdraw(SUNITA).code).toBe(200);
     expect(s.status('apt-sunita').body).toEqual({ status: 'none' });
     s.approve(brief);
@@ -113,5 +114,27 @@ describe('store rules', () => {
     expect(s.setDemoState({ now: 'soon' }).code).toBe(400);
     expect(s.setDemoState({ location_state: 'XX' }).code).toBe(400);
     expect(s.setDemoState({ location_state: 'TN' }).body).toMatchObject({ location_state: 'TN' });
+  });
+});
+
+describe('a repeated addition', () => {
+  it('is merged once when the reply was lost and it is sent again', () => {
+    const { s, clock } = setup();
+    s.approve(brief);
+    const addition: BriefInput = { ...brief, summary_patient: 'पेशाब में जलन भी है', summary_en: 'Burning on passing urine.', terms: [], coverage: [] };
+    expect(s.add(addition).code).toBe(200);
+    expect(s.add(addition).code).toBe(200);
+    clock('16:25');
+    const sent = s.doctorBrief('apt-sunita').body as DoctorBrief;
+    expect(sent.summary_en.match(/Burning on passing urine/g)).toHaveLength(1);
+  });
+
+  it('still answers "received" if the brief unlocked before the retry', () => {
+    const { s, clock } = setup();
+    s.approve(brief);
+    const addition: BriefInput = { ...brief, summary_en: 'Burning on passing urine.', terms: [], coverage: [] };
+    s.add(addition);
+    clock('16:25');
+    expect(s.add(addition).code).toBe(200);
   });
 });
