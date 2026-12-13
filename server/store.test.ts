@@ -87,7 +87,8 @@ describe('store rules', () => {
 
   it('lets her replace or withdraw only before unlock, and send only before slot start', () => {
     const { s, clock } = setup();
-    expect((s.approve(brief).body as IntakeStatus).brief?.summary_en).toBe(brief.summary_en);
+    expect(s.approve(brief).body).toEqual({ status: 'locked' }); // the brief is not sent back
+    expect((s.status('apt-sunita').body as IntakeStatus).brief?.summary_en).toBe(brief.summary_en); // for withdraw or add
     expect(s.withdraw(SUNITA).code).toBe(200);
     expect(s.status('apt-sunita').body).toEqual({ status: 'none' });
     s.approve(brief);

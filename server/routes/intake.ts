@@ -1,21 +1,21 @@
 import { Router } from 'express';
-import { store } from '../store';
+import { storeFor } from '../store';
 
 // Dev B: the patient side. Request bodies hold health information and are never logged.
 const router = Router();
 
 router.post('/approve', (req, res) => {
-  const r = store.approve(req.body);
+  const r = storeFor(req).approve(req.body);
   res.status(r.code).json(r.body);
 });
 
 router.post('/withdraw', (req, res) => {
-  const r = store.withdraw(req.body);
+  const r = storeFor(req).withdraw(req.body);
   res.status(r.code).json(r.body);
 });
 
 router.get('/:appointmentId', (req, res) => {
-  const r = store.status(req.params.appointmentId);
+  const r = storeFor(req).status(req.params.appointmentId);
   res.status(r.code).json(r.body);
 });
 

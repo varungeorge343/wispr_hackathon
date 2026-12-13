@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AiCapabilities, DemoState, LocationState, OpsMetrics, ScheduleRow } from '../../../shared/types';
 import './demo.css';
+import { api } from '../demoSession';
 
 // Dev B: demo clock, location, cancel / no-show, reset (v4 section 13).
 
@@ -35,7 +36,7 @@ const label12 = (hhmm: string) => {
 };
 
 async function post(url: string, body?: unknown) {
-  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+  const res = await api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
   if (!res.ok) throw new Error(String(res.status));
   return res;
 }
@@ -50,7 +51,7 @@ export default function DemoPanel() {
 
   const refresh = useCallback(async () => {
     try {
-      const [d, s, o, a] = await Promise.all([fetch('/api/demo/state'), fetch('/api/doctor/schedule'), fetch('/api/demo/ops'), fetch('/api/ai/capabilities')]);
+      const [d, s, o, a] = await Promise.all([api('/api/demo/state'), api('/api/doctor/schedule'), api('/api/demo/ops'), api('/api/ai/capabilities')]);
       setState((await d.json()) as DemoState);
       setRows((await s.json()) as ScheduleRow[]);
       setOps((await o.json()) as OpsMetrics);
