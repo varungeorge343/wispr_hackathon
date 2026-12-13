@@ -1,0 +1,98 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="system-flow" name="System flow">
+    <mxGraphModel dx="1400" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="800" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <mxCell id="title" value="ShanthamAI: how the system works" style="text;html=1;align=left;verticalAlign=middle;fontSize=20;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="10" width="600" height="36" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="c1" value="Patient browser (phone screen)" style="swimlane;startSize=30;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontStyle=1;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="300" height="560" as="geometry"/>
+        </mxCell>
+        <mxCell id="p1" value="Patient page&lt;br&gt;runs what the engine asks for" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="c1">
+          <mxGeometry x="40" y="50" width="220" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="p2" value="Conversation engine&lt;br&gt;engine/machine.ts&lt;br&gt;step(state, event)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="c1">
+          <mxGeometry x="40" y="160" width="220" height="72" as="geometry"/>
+        </mxCell>
+        <mxCell id="p3" value="Rules and phrase lists&lt;br&gt;extract.ts, summary.ts,&lt;br&gt;script.json (every spoken line)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="c1">
+          <mxGeometry x="40" y="290" width="220" height="72" as="geometry"/>
+        </mxCell>
+        <mxCell id="p4" value="Voice in and out&lt;br&gt;voice.ts, speakerCheck.ts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="c1">
+          <mxGeometry x="40" y="420" width="220" height="64" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="c2" value="Server (Express)" style="swimlane;startSize=30;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontStyle=1;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="460" y="60" width="300" height="560" as="geometry"/>
+        </mxCell>
+        <mxCell id="s1" value="Intake routes&lt;br&gt;/api/intake" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="c2">
+          <mxGeometry x="40" y="50" width="220" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="s2" value="Doctor and demo routes&lt;br&gt;/api/doctor, /api/demo" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="c2">
+          <mxGeometry x="40" y="140" width="220" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="s3" value="Store (in memory only)&lt;br&gt;briefs, unlock and delete rules,&lt;br&gt;audit log" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="c2">
+          <mxGeometry x="40" y="250" width="220" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="s4" value="AI routes&lt;br&gt;/api/ai (only with a key)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;dashed=1;" vertex="1" parent="c2">
+          <mxGeometry x="40" y="410" width="220" height="64" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="c3" value="Doctor browser" style="swimlane;startSize=30;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontStyle=1;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="880" y="60" width="300" height="560" as="geometry"/>
+        </mxCell>
+        <mxCell id="d1" value="Doctor page&lt;br&gt;asks the server every 2 s" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="c3">
+          <mxGeometry x="40" y="50" width="220" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="d2" value="Brief builder&lt;br&gt;brief.ts: what goes up front" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="c3">
+          <mxGeometry x="40" y="160" width="220" height="72" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="ext" value="Sarvam API (external, only with a key)&lt;br&gt;chat model, speech to text, text to speech" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="460" y="660" width="300" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="legend" value="Solid arrow: a request or an event.&lt;br&gt;Dashed arrow: only when a key is set (AI mode).&lt;br&gt;Each box names the file that does the work." style="text;html=1;align=left;verticalAlign=top;fontSize=12;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="40" y="660" width="380" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e1" value="tap, her words,&lt;br&gt;silence, server replies" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=classic;endArrow=classic;" edge="1" parent="1" source="p1" target="p2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="builds the summary" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=classic;" edge="1" parent="1" source="p2" target="p3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="her voice, as text" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;" edge="1" parent="1" source="p4" target="p1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="approve, withdraw, status" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;" edge="1" parent="1" source="p1" target="s1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e5" value="reads and writes" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="s1" target="s3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e6" value="clock, cancel, no-show, reset" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;" edge="1" parent="1" source="s2" target="s3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e7" value="schedule, brief, start, end" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="d1" target="s2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e8" value="builds the top of the brief" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;" edge="1" parent="1" source="d1" target="d2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e9" value="AI mode: understand her words" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=classic;" edge="1" parent="1" source="p2" target="s4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e10" value="audio clips (key mode only)" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=classic;" edge="1" parent="1" source="p4" target="s4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e11" value="model and speech calls" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=classic;" edge="1" parent="1" source="s4" target="ext">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
