@@ -86,6 +86,7 @@ export interface AiSymptom {
   location_said?: string; // her words for the place
   since?: { n: string; unit: 'day' | 'week' | 'month' | 'year' }; // read by the rules from her words
   since_said?: string; // her words for how long; kept even when the rules cannot read them
+  since_ai?: true; // `since` is the model's own reading: neither the rules nor the English could confirm it, so the doctor sees "(AI)"
   severity?: 'Severe' | 'Moderate' | 'Mild'; // read by the rules from her words
 }
 

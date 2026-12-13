@@ -4,6 +4,7 @@ import type { CoverageItem, DemoState, DoctorBrief, ScheduleRow, Term } from '..
 import { askNow, complaint, facts, soapNote } from './brief';
 import Prescription, { hasUnsaved } from './Prescription';
 import './doctor.css';
+import { api } from '../demoSession';
 
 // Dev B: schedule and brief (v4 sections 2.4, 6 and 16).
 // Status is drawn as a dot on a kolam pulli grid: filled = covered, ring = did not share,
@@ -21,7 +22,7 @@ const ampm = (iso: string) => `${clockTime(iso)} ${Number(iso.slice(11, 13)) >= 
 const dayName = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
 async function post(url: string, body: unknown) {
-  return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
 type BriefView =
@@ -55,7 +56,7 @@ export default function DoctorView() {
 
   const refresh = useCallback(async () => {
     try {
-      const [s, d] = await Promise.all([fetch('/api/doctor/schedule'), fetch('/api/demo/state')]);
+      const [s, d] = await Promise.all([api('/api/doctor/schedule'), api('/api/demo/state')]);
       if (!s.ok || !d.ok) throw new Error();
       const schedule = (await s.json()) as ScheduleRow[];
       setRows(schedule);
@@ -97,7 +98,7 @@ export default function DoctorView() {
     let live = true;
     void (async () => {
       try {
-        const res = await fetch(`/api/doctor/brief/${loadingId}`);
+        const res = await api(`/api/doctor/brief/${loadingId}`);
         if (!live) return;
         if (res.status === 423) setView({ kind: 'locked', id: loadingId, unlock_at: ((await res.json()) as { unlock_at: string }).unlock_at });
         else if (res.ok) setView({ kind: 'open', id: loadingId, brief: (await res.json()) as DoctorBrief });

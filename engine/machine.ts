@@ -3,9 +3,10 @@
 // It speaks only pre-written lines from script.json, plus the summary built from her words.
 import { BOOKING_SLOTS } from '../shared/seed';
 import type { AiResult, BriefInput, IntakeStatus } from '../shared/types';
-import { type Group, type Lang, hasAny, hasNegation, isConsent, isNo, isYes, normalise, wordCount } from './extract';
+import { type Group, type Lang, aloneAnswer, describesComplaint, hasAny, hasNegation, isConsent, isNo, isYes, normalise, saysSomething, withoutYesLead, wordCount, yesWithCorrection } from './extract';
 import { detectLanguage } from './detectLang';
 import { buildFollowUp } from './invitation';
+import { isCore, languageOf } from './languages';
 import script from './script.json';
 import { type IntakeData, applyEdit, buildBrief, coverageOf, derive, emptyIntake, isRemoval } from './summary';
 
@@ -29,39 +30,89 @@ export type Phase =
   | 'summarising' // AI on: waiting for the model before the read-back
   | 'slot' // no appointment yet: which time tomorrow?
   | 'booking'
+  | 'understanding' // waiting for the model to say what a short reply meant
+  | 'translating' // waiting for her language's lines, or her summary in it, to be translated
+  | 'reading' // waiting for the model to read her story, before the follow-up is chosen
   | 'sending'
   | 'postMenu' // brief already sent: withdraw or add?
   | 'withdrawing';
 
 export type ListenMode = 'normal' | 'think';
 
+/** What the model is asked about a reply: see server/intent.ts for the allowed answers to each. */
+export type IntentKind = 'greeting' | 'answer' | 'confirm' | 'menu';
+
+/** One line to translate: its key, and the English the translation starts from. */
+export interface TranslateItem {
+  key: string;
+  text: string;
+}
+
+/** What the machine does once a translation arrives. */
+type Resume = 'greeting' | 'open' | 'not_alone' | 'readback';
+
 export type Effect =
-  | { type: 'say'; key: string; text: string; en: string; interruptible: boolean }
+  // lang: the language of the text when it is not the one she speaks (English, while a translation has not arrived)
+  | { type: 'say'; key: string; text: string; en: string; interruptible: boolean; lang?: string }
   | { type: 'listen'; mode: ListenMode; fresh: boolean; quietAfter?: number } // quietAfter replaces the 8/20/45 s timers
   | { type: 'stop' } // stop speaking and listening at once, waveform freezes
   | { type: 'fetchStatus' }
-  | { type: 'enrich'; utterances: string[]; lang: Lang; known: string[] }
   | { type: 'book'; slot: string }
+  // hold: a short line said while the model reads, so she does not wait in silence
+  | { type: 'enrich'; utterances: string[]; lang: string; known: string[]; hold: { text: string; en: string; lang?: string } }
+  // Her words in English, so the rules (which know English) can read what she said in any language
+  | { type: 'toEnglish'; index: number; text: string; lang: string }
+  // The model reads her story: which complaints, which topics answered, which red flags. Ids only.
+  | { type: 'understand'; utterances: string[]; lang: string }
+  // Translate into `lang`: `items` first (she is waiting for them), then `rest` in the background. fixed: the app's own lines.
+  | { type: 'translate'; lang: string; fixed: boolean; items: TranslateItem[]; rest: TranslateItem[] }
+  // Ask the model which of the allowed answers for `kind` she meant by `text`
+  | { type: 'classify'; kind: IntentKind; text: string; lang: string }
   | { type: 'approve'; brief: BriefInput }
   | { type: 'add'; brief: BriefInput } // only what she added: the server merges it into what was sent
   | { type: 'withdraw' }
-  | { type: 'ended'; outcome: 'sent' | 'not_sent' | 'discarded' | 'withdrawn' | 'locked' | 'not_alone' };
+  | { type: 'ended'; outcome: 'sent' | 'not_sent' | 'discarded' | 'withdrawn' | 'locked' | 'closed' | 'not_alone' };
 
 export type Event =
   | { type: 'tap' }
-  | { type: 'utterance'; text: string; interrupted?: boolean; lang?: Lang } // interrupted: she spoke over the app; lang: as the speech service heard it
+  | { type: 'utterance'; text: string; interrupted?: boolean; lang?: string } // interrupted: she spoke over the app; lang: as the speech service heard it (any language it can hear)
   | { type: 'silence'; seconds: number }
   | { type: 'secondVoice' }
   | { type: 'status'; status: IntakeStatus | null }
   | { type: 'booked'; ok: boolean }
-  | { type: 'approved'; ok: boolean; conflict?: boolean; closed?: boolean } // closed: the appointment is over
+  // reason, on a conflict: the doctor can already see it ('locked'), or the appointment is cancelled or past ('closed')
+  | { type: 'approved'; ok: boolean; conflict?: boolean; reason?: 'locked' | 'closed' }
   | { type: 'withdrawn'; ok: boolean; conflict?: boolean }
-  | { type: 'enriched'; result: AiResult | null };
+  | { type: 'enriched'; result: AiResult | null }
+  // Her utterance `index` (whose text was `source`) in English, or null when it could not be translated
+  | { type: 'english'; index: number; source: string; text: string | null }
+  // What the model read from her story, or null when it could not be asked
+  | { type: 'understood'; result: { modules: string[]; covered: string[]; flags: string[] } | null }
+  // The translation arrived (or failed: `failed` names the keys it could not do). `lines` is by key.
+  | { type: 'lines'; lang: string; lines: Record<string, string>; failed?: string[] }
+  // The model's answer for a reply, or null when it could not be asked
+  | { type: 'classified'; intent: string | null };
 
 export interface MachineState {
   phase: Phase;
   paused: boolean;
+  /** The language the rules read her words as: the core language of her language's script. */
   lang: Lang;
+  /** The language the conversation is in. The same as `lang` for the four with hand-written lines. */
+  spoken: string;
+  /** The app's lines translated into `extraFor`, by key, when she speaks a language with none of its own. */
+  extra: Record<string, string>;
+  extraFor?: string;
+  /** Lines of `extraFor` the translation could not do: they are said in English. */
+  missing: string[];
+  /** What to do when the translation she is waiting for arrives. */
+  resume?: Resume;
+  /** The reply the model is being asked about. */
+  pending?: { text: string; interrupted: boolean; phase: Phase; kind: IntentKind; switched: boolean };
+  /** Replies to "are you alone?" that could not be understood. */
+  greetingTries: number;
+  /** 'en' when the summary she hears is the English one, because it could not be translated. */
+  summaryLang?: string;
   appointmentId: string;
   /** True when the server has a model key; the summary is then written by the model. */
   ai: boolean;
@@ -96,6 +147,10 @@ export function initialState(lang: Lang, appointmentId: string, ai = false): Mac
     phase: 'idle',
     paused: false,
     lang,
+    spoken: lang,
+    extra: {},
+    missing: [],
+    greetingTries: 0,
     appointmentId,
     ai,
     data: emptyIntake(lang),
@@ -120,16 +175,21 @@ export interface Step {
 }
 
 // Always heard in full: privacy, same-day care, consent, and the closing lines.
-const MUST_FINISH = new Set(['greeting', 'not_alone', 'urgent', 'summary_outro', 'sent', 'not_sent', 'discarded', 'withdrawn', 'locked_out', 'closed', 'kept', 'booked_0', 'booked_1', 'no_slot']);
+const MUST_FINISH = new Set(['greeting', 'not_alone', 'urgent', 'summary_outro', 'sent', 'not_sent', 'discarded', 'withdrawn', 'locked_out', 'appointment_closed', 'closed', 'kept', 'booked_0', 'booked_1', 'no_slot']);
 
-function line(key: string, text: string, en: string): Effect {
-  return { type: 'say', key, text, en, interruptible: !MUST_FINISH.has(key) };
+function line(key: string, text: string, en: string, lang?: string): Effect {
+  return { type: 'say', key, text, en, interruptible: !MUST_FINISH.has(key), ...(lang ? { lang } : {}) };
 }
 
+const fillDoctor = (text: string, l: Lang | 'en') => text.replace('{doctor}', DOCTOR[l]);
+
+/** A fixed line in the language she speaks: hand-written, or translated when it has arrived, else English. */
 function say(s: MachineState, key: string): Effect {
   const entry = LINES[key];
-  const fill = (t: string, l: Lang | 'en') => t.replace('{doctor}', DOCTOR[l]);
-  return line(key, fill(entry[s.lang], s.lang), fill(entry.en, 'en'));
+  const en = fillDoctor(entry.en, 'en');
+  if (isCore(s.spoken)) return line(key, fillDoctor(entry[s.spoken], s.spoken), en);
+  const translated = s.extraFor === s.spoken ? s.extra[key] : undefined;
+  return translated ? line(key, translated, en) : line(key, en, en, 'en');
 }
 const listen = (mode: ListenMode = 'normal', fresh = true, quietAfter?: number): Effect =>
   quietAfter === undefined ? { type: 'listen', mode, fresh } : { type: 'listen', mode, fresh, quietAfter };
@@ -172,11 +232,35 @@ function isOnly(text: string, words: string[]): boolean {
 /** English ways of saying it, often with more after: "that's all, you can proceed". */
 const DONE_IN_ENGLISH = ["that's all", "that's it", 'that is all', 'that is it', 'nothing else'];
 
-/** "bas", "nahi, bas itna hi hai", "that's all": she has finished. */
+/** Starts with one of the phrases, as whole words: "bas itna hi hai ji" starts with "bas itna hi hai". */
+function startsWithPhrase(text: string, phrases: string[]): boolean {
+  const t = normalise(text);
+  return phrases.some((p) => {
+    const q = normalise(p);
+    return t === q || t.startsWith(`${q} `);
+  });
+}
+
+/**
+ * "bas", "nahi, bas itna hi hai", "aur kuch nahi hai", "that's all": she has finished. A short reply that
+ * starts with a finishing phrase counts too, unless the rules find something in it ("bas pet mein dard hai").
+ */
 function isDone(text: string): boolean {
   const rest = text.replace(/^\s*(nahi|nahin|no|नहीं|नही)[\s,.।]+/i, '');
   const t = normalise(rest);
-  return isWhole(rest, FINISHED) || (wordCount(rest) <= 7 && DONE_IN_ENGLISH.some((p) => t.startsWith(normalise(p))));
+  if (isWhole(rest, FINISHED) || (wordCount(rest) <= 7 && DONE_IN_ENGLISH.some((p) => t.startsWith(normalise(p))))) return true;
+  return wordCount(rest) <= 5 && startsWithPhrase(rest, FINISHED) && !saysSomething(rest);
+}
+
+/** Small words that can trail a bare "no": "kuch nahi hai", "nahi ji". */
+const TRAILING = ['hai', 'ji', 'है', 'जी'];
+
+/** "nahi", "kuch nahi hai", "nahi ji": nothing to add. Never an answer that says something ("badboo nahi hai"). */
+function isNothing(text: string): boolean {
+  if (isWhole(text, NOTHING)) return true;
+  const words = normalise(text).split(' ').filter(Boolean);
+  while (words.length > 1 && TRAILING.map(normalise).includes(words[words.length - 1])) words.pop();
+  return isWhole(words.join(' '), NOTHING);
 }
 
 /** Words that may go with a command. "bleeding stop" is a symptom, not one. */
@@ -223,13 +307,38 @@ function collect(s: MachineState, phase: Phase, text: string): Step {
   const before = s.data.utterances;
   const utterances = s.heard ? [...before.slice(0, -1), `${before[before.length - 1]}, ${text}`] : [...before, text];
   const lastQuestion = phase === 'open' ? [say(s, 'anything_else')] : s.lastQuestion;
+  // A chunk joined to the one before it changes that utterance, so its translation is asked for again.
+  const english = [...(s.data.english ?? [])];
+  if (s.heard) english[before.length - 1] = undefined;
   const answers = phase === 'invite' && !s.heard && s.askingItems.length
     ? [...(s.data.answers ?? []), { index: before.length, itemIds: s.askingItems }]
     : s.data.answers;
-  return {
-    state: { ...s, phase, heard: true, lastQuestion, data: { ...s.data, utterances, answers } },
-    effects: [listen('normal', true, QUIET_AFTER)],
-  };
+  const joined: MachineState = { ...s, phase, heard: true, lastQuestion, data: { ...s.data, utterances, answers, english } };
+  const asked = askEnglish(joined);
+  const state = asked.state;
+  // An urgent symptom is not announced while she is still talking: the doctor's brief carries the flag
+  // (urgent_flag, from every red-flag rule), and she hears the same-day-care line at the read-back.
+  return { state, effects: [listen('normal', true, QUIET_AFTER), ...asked.effects] };
+}
+
+/** Does the rules' reading of this utterance need her words in English? */
+function wantsEnglish(s: MachineState, index: number): boolean {
+  const text = s.data.utterances[index];
+  if (!s.ai || !text || s.data.english?.[index] !== undefined) return false;
+  // Hindi (and Hinglish) the rules know; anything else, or Hindi they could read nothing from, is translated.
+  return s.spoken !== 'hi' || !saysSomething(text);
+}
+
+/** Asks for the English of every utterance that has none yet. It comes back in the background. */
+function askEnglish(s: MachineState): { state: MachineState; effects: Effect[] } {
+  const effects: Effect[] = [];
+  const english = [...(s.data.english ?? [])];
+  s.data.utterances.forEach((text, index) => {
+    if (!wantsEnglish({ ...s, data: { ...s.data, english } }, index)) return;
+    english[index] = ''; // on its way
+    effects.push({ type: 'toEnglish', index, text, lang: s.spoken });
+  });
+  return { state: effects.length ? { ...s, data: { ...s.data, english } } : s, effects };
 }
 
 /** She has finished this answer: move to the next step. */
@@ -244,10 +353,25 @@ function advance(s: MachineState): Step {
   return toReadback(s);
 }
 
+/** The follow-up question in the language she speaks: for the four hand-written ones the builder's own text. */
+function followUpLine(s: MachineState, next: NonNullable<ReturnType<typeof buildFollowUp>>): Effect {
+  if (isCore(s.spoken)) return line('followup', next.text, next.en);
+  if (s.spoken === 'en') return line('followup', next.en, next.en, 'en');
+  const group = LINES[`followup_${next.group}`];
+  const intro = s.extraFor === s.spoken ? s.extra.followup_intro : undefined;
+  const topic = s.extraFor === s.spoken ? s.extra[`followup_${next.group}`] : undefined;
+  const english = `${LINES.followup_intro.en} ${group.en}`;
+  return intro && topic ? line('followup', `${intro} ${topic}`, english) : line('followup', english, english, 'en');
+}
+
 function toFollowUp(s: MachineState): Step {
+  // The first time, the model reads her story, so the question fits what she said in any language.
+  if (s.ai && s.data.understood === undefined && s.data.utterances.length && !s.askedGroups.length) {
+    return { state: { ...s, phase: 'reading', paused: false, heard: false }, effects: [{ type: 'understand', utterances: s.data.utterances, lang: s.spoken }] };
+  }
   const next = buildFollowUp(coverageOf(s.data), s.lang, s.askedGroups);
   if (!next) return toRegather(s);
-  return ask({ ...s, askedGroups: [...s.askedGroups, next.group], askingItems: next.itemIds }, 'invite', [line('followup', next.text, next.en)]);
+  return ask({ ...s, askedGroups: [...s.askedGroups, next.group], askingItems: next.itemIds }, 'invite', [followUpLine(s, next)]);
 }
 
 function toRegather(s: MachineState): Step {
@@ -259,9 +383,28 @@ function readbackEffects(s: MachineState): Effect[] {
   const brief = buildBrief(s.data, s.appointmentId);
   return [
     say(s, 'summary_intro'),
-    line('summary', brief.summary_patient, brief.summary_en),
+    line('summary', brief.summary_patient, brief.summary_en, s.summaryLang),
     say(s, 'summary_outro'),
   ];
+}
+
+/**
+ * The read-back. In a language the app has no summary sentences for, the English summary is translated
+ * for her first (and again whenever she changes something), so she hears it in her own language.
+ */
+function readbackAsk(s: MachineState, lead: Effect[] = []): Step {
+  const brief = buildBrief(s.data, s.appointmentId);
+  if (s.spoken === 'en' && s.data.patientText === undefined) {
+    return readbackAsk({ ...s, data: { ...s.data, patientText: brief.summary_en }, summaryLang: 'en' }, lead);
+  }
+  if (s.ai && !isCore(s.spoken) && s.spoken !== 'en' && s.data.patientText === undefined) {
+    return {
+      state: { ...s, phase: 'translating', paused: false, heard: false, resume: 'readback' },
+      effects: [...lead, { type: 'translate', lang: s.spoken, fixed: false, items: [{ key: 'summary', text: brief.summary_en }], rest: [] }],
+    };
+  }
+  const step = ask(s, 'readback', readbackEffects(s));
+  return { state: step.state, effects: [...lead, ...step.effects] };
 }
 
 function toReadback(s: MachineState): Step {
@@ -276,13 +419,13 @@ function toReadback(s: MachineState): Step {
   if (next.ai && next.data.ai === undefined && next.data.utterances.length) {
     // The names the rules already use, so the model's record can match them.
     const known = derive(next.data).terms.map((t) => t.clinical_term);
+    const hold = say(next, 'one_moment');
     return {
       state: { ...next, phase: 'summarising', paused: false, heard: false },
-      effects: [...effects, { type: 'enrich', utterances: next.data.utterances, lang: next.lang, known }],
+      effects: [...effects, { type: 'enrich', utterances: next.data.utterances, lang: next.spoken, known, hold: { text: hold.type === 'say' ? hold.text : '', en: hold.type === 'say' ? hold.en : '', ...(hold.type === 'say' && hold.lang ? { lang: hold.lang } : {}) } }],
     };
   }
-  const step = ask(next, 'readback', readbackEffects(next));
-  return { state: step.state, effects: [...effects, ...step.effects] };
+  return readbackAsk(next, effects);
 }
 
 function end(s: MachineState, key: string | null, outcome: Extract<Effect, { type: 'ended' }>['outcome']): Step {
@@ -325,7 +468,7 @@ function send(s: MachineState): Step {
 export function step(s: MachineState, ev: Event): Step {
   // Pausing works the same everywhere.
   if (ev.type === 'secondVoice') {
-    if (s.paused || s.phase === 'idle' || s.phase === 'waitAlone' || s.phase === 'checking' || s.phase === 'booking' || s.phase === 'summarising') return { state: s, effects: [] };
+    if (s.paused || BUSY.includes(s.phase)) return { state: s, effects: [] };
     return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
   }
 
@@ -336,13 +479,48 @@ export function step(s: MachineState, ev: Event): Step {
     if (s.phase === 'idle') return { state: { ...s, phase: 'checking' }, effects: [{ type: 'fetchStatus' }] };
     if (s.phase === 'waitAlone') return ask(s, 'open', [say(s, 'open_question')]);
     // Tapping during the conversation pauses it, like "ruko".
-    if (s.phase !== 'checking' && s.phase !== 'booking' && s.phase !== 'sending' && s.phase !== 'withdrawing' && s.phase !== 'summarising') {
+    if (!BUSY.includes(s.phase)) {
       return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
     }
     return { state: s, effects: [] };
   }
 
+  // The app's lines in her language (or her summary in it) have come. They are kept even while paused.
+  if (ev.type === 'lines') {
+    if (ev.lang !== s.spoken) return { state: s, effects: [] }; // for a language she has left
+    const same = s.extraFor === ev.lang;
+    const st: MachineState = { ...s, extra: { ...(same ? s.extra : {}), ...ev.lines }, missing: [...(same ? s.missing : []), ...(ev.failed ?? [])], extraFor: ev.lang };
+    if (st.paused || st.phase !== 'translating' || !st.resume) return { state: st, effects: [] };
+    const awaited = AWAITED[st.resume];
+    // Another batch (the rest of the lines) is not what she is waiting for.
+    if (!(awaited in ev.lines) && !ev.failed?.includes(awaited)) return { state: st, effects: [] };
+    return resumeAfterLines(st, ev.lines);
+  }
+
+  // Her words in English have come. Kept even while paused. If she has added to that utterance since, it is stale.
+  if (ev.type === 'english') {
+    if (s.data.utterances[ev.index] !== ev.source) return { state: s, effects: [] };
+    const english = [...(s.data.english ?? [])];
+    english[ev.index] = ev.text;
+    return { state: { ...s, data: { ...s.data, english } }, effects: [] };
+  }
+
   if (s.paused) return { state: s, effects: [] };
+
+  // The model has read her story: now the follow-up, chosen from what she said and what it found.
+  if (ev.type === 'understood') {
+    if (s.phase !== 'reading') return { state: s, effects: [] };
+    return toFollowUp({ ...s, phase: 'open', data: { ...s.data, understood: ev.result } });
+  }
+
+  if (ev.type === 'classified') {
+    if (s.phase !== 'understanding' || !s.pending) return { state: s, effects: [] };
+    const p = s.pending;
+    const st: MachineState = { ...s, phase: p.phase, pending: undefined };
+    if (p.kind === 'greeting') return greetingIntent(st, p, ev.intent);
+    // The model could not be asked: the rules read it as well as they can.
+    return ev.intent === null ? byRules(st, p.text, p.interrupted) : actOnIntent(st, p.text, ev.intent, p.interrupted);
+  }
 
   if (ev.type === 'enriched') {
     if (s.phase !== 'summarising') return { state: s, effects: [] };
@@ -369,14 +547,18 @@ export function step(s: MachineState, ev: Event): Step {
   if (ev.type === 'approved') {
     if (s.phase !== 'sending') return { state: s, effects: [] };
     if (ev.ok) return end(s, 'sent', 'sent');
-    if (ev.conflict) return end(s, ev.closed ? 'closed' : 'locked_out', 'locked');
+    // A cancelled or past appointment is not "the doctor already has it".
+    if (ev.conflict && ev.reason === 'closed') return end(s, 'appointment_closed', 'closed');
+    if (ev.conflict) return end(s, 'locked_out', 'locked');
     return ask({ ...s, phase: 'readback' }, 'readback', [say(s, 'send_failed')]);
   }
 
   if (ev.type === 'withdrawn') {
     if (s.phase !== 'withdrawing') return { state: s, effects: [] };
     if (ev.ok) return end(s, 'withdrawn', 'withdrawn');
-    return end(s, 'locked_out', 'locked');
+    if (ev.conflict) return end(s, 'locked_out', 'locked');
+    // No answer from the server: nothing changed there, so she can try again.
+    return ask({ ...s, phase: 'postMenu' }, 'postMenu', [say(s, 'network_failed')]);
   }
 
   if (ev.type === 'silence') {
@@ -384,7 +566,7 @@ export function step(s: MachineState, ev: Event): Step {
       if (ev.seconds >= 120) return ask(s, 'thinkCheck', [say(s, 'think_check')]);
       return { state: s, effects: [] };
     }
-    if (['idle', 'checking', 'waitAlone', 'booking', 'sending', 'withdrawing', 'summarising'].includes(s.phase)) return { state: s, effects: [] };
+    if (BUSY.includes(s.phase)) return { state: s, effects: [] };
     if (s.heard) return advance(s);
     if (ev.seconds >= 45) return { state: { ...s, paused: true }, effects: [{ type: 'stop' }] };
     if (ev.seconds >= 20) return { state: { ...s, offeredRepeat: true }, effects: [say(s, 'silence_20'), listen('normal', false)] };
@@ -395,7 +577,7 @@ export function step(s: MachineState, ev: Event): Step {
   // ev.type === 'utterance'
   const text = ev.text.trim();
   if (!text) return { state: s, effects: [] };
-  if (['idle', 'checking', 'waitAlone', 'booking', 'sending', 'withdrawing', 'summarising'].includes(s.phase)) return { state: s, effects: [] };
+  if (BUSY.includes(s.phase)) return { state: s, effects: [] };
 
   const cmd = command(text);
   if (cmd === 'quit') return end(s, s.adding ? 'kept' : 'discarded', 'discarded'); // what was sent earlier stays sent
@@ -404,33 +586,244 @@ export function step(s: MachineState, ev: Event): Step {
   if (s.offeredRepeat && isYes(text) && wordCount(text) <= 3) {
     return repeat({ ...s, offeredRepeat: false });
   }
-  // Reply in the language she speaks: the starting one is only a guess from her location.
-  // A speech service's own judgement counts when the reply is long enough to judge by.
-  const heard = ev.lang && wordCount(text) >= 3 ? ev.lang : detectLanguage(text, s.lang);
-  const lang = ['greeting', 'open'].includes(s.phase) ? heard : s.lang;
-  const st: MachineState = { ...s, offeredRepeat: false, lang, data: { ...s.data, lang } };
 
+  // Reply in the language she speaks: the starting one is only a guess from her location. A speech
+  // service's own judgement (any of the languages it can hear) counts when the reply is long enough to
+  // judge by. The language only changes while she is still answering the first questions.
+  const said = ev.lang && languageOf(ev.lang) && wordCount(text) >= 3 ? ev.lang : detectLanguage(text, s.spoken);
+  const target = languageOf(said);
+  const mayChange = s.phase === 'greeting' || s.phase === 'open';
+  const switched = mayChange && target !== undefined && target.code !== 'en' && target.code !== s.spoken;
+  const st: MachineState = { ...(switched ? switchTo(s, target.code) : s), offeredRepeat: false };
+
+  const r = route(st, text, ev.interrupted === true, switched);
+  // A language she moved to in the middle of the conversation: its lines are fetched in the background.
+  if (switched && needLines(r.state)) {
+    const asked = requestLines(r.state);
+    return { state: asked.state, effects: [asked.effect, ...r.effects] };
+  }
+  return r;
+}
+
+// ---------- which of her languages, and how its lines get here ----------
+
+/** The lines asked for first, because she is waiting for one of them. The rest follow in the background. */
+const FIRST_KEYS = ['greeting', 'open_question', 'not_alone'];
+/** The line each wait is for. */
+const AWAITED: Record<Resume, string> = { greeting: 'greeting', open: 'open_question', not_alone: 'not_alone', readback: 'summary' };
+
+const lineItems = (keys: string[]): TranslateItem[] => keys.map((key) => ({ key, text: fillDoctor(LINES[key].en, 'en') }));
+
+/** She speaks a language the app has no lines of its own for, and has not asked for them yet. */
+function needLines(s: MachineState): boolean {
+  return s.ai && !isCore(s.spoken) && s.spoken !== 'en' && s.extraFor !== s.spoken;
+}
+
+function requestLines(s: MachineState): { state: MachineState; effect: Effect } {
+  const first = FIRST_KEYS;
+  const rest = Object.keys(LINES).filter((k) => !first.includes(k));
+  return {
+    state: { ...s, extra: {}, missing: [], extraFor: s.spoken },
+    effect: { type: 'translate', lang: s.spoken, fixed: true, items: lineItems(first), rest: lineItems(rest) },
+  };
+}
+
+/** She speaks `code` now. Its lines are not asked for here: that is `requestLines`. */
+function switchTo(s: MachineState, code: string): MachineState {
+  const info = languageOf(code)!;
+  return {
+    ...s,
+    spoken: info.code,
+    lang: info.rules,
+    extra: {},
+    missing: [],
+    extraFor: undefined,
+    summaryLang: undefined,
+    data: { ...s.data, lang: info.rules, spokenName: isCore(info.code) ? undefined : info.name, patientText: undefined },
+  };
+}
+
+/** Her language has no lines of its own, and this one has neither come nor failed. */
+function waitsFor(s: MachineState, key: string): boolean {
+  if (!s.ai || isCore(s.spoken) || s.spoken === 'en') return false;
+  return !(s.extraFor === s.spoken && (key in s.extra || s.missing.includes(key)));
+}
+
+/**
+ * Do `resume` now, or wait for the line it needs. The lines may be asked for here, or may already be on
+ * their way from the moment she first spoke the language: either way nothing is said in the wrong language.
+ */
+function withLines(s: MachineState, resume: Resume): Step {
+  if (waitsFor(s, AWAITED[resume])) {
+    const asked = needLines(s) ? requestLines(s) : undefined;
+    return { state: { ...(asked?.state ?? s), phase: 'translating', paused: false, heard: false, resume }, effects: asked ? [asked.effect] : [] };
+  }
+  return resumeNow(s, resume);
+}
+
+function resumeNow(s: MachineState, resume: Resume): Step {
+  const st: MachineState = { ...s, resume: undefined };
+  switch (resume) {
+    case 'greeting':
+      return ask(st, 'greeting', [say(st, 'greeting')]);
+    case 'open':
+      return ask(st, 'open', [say(st, 'open_question')]);
+    case 'not_alone':
+      return { state: { ...st, phase: 'waitAlone' }, effects: [say(st, 'not_alone'), { type: 'ended', outcome: 'not_alone' }] };
+    case 'readback':
+      return readbackAsk(st);
+  }
+}
+
+/** The translation she was waiting for has come (or could not be done: the English line is used instead). */
+function resumeAfterLines(s: MachineState, lines: Record<string, string>): Step {
+  const resume = s.resume!;
+  if (resume !== 'readback') return resumeNow(s, resume);
+  const summary = lines.summary;
+  const brief = buildBrief(s.data, s.appointmentId);
+  const next: MachineState = { ...s, resume: undefined, data: { ...s.data, patientText: summary ?? brief.summary_en }, summaryLang: summary ? undefined : 'en' };
+  return ask(next, 'readback', readbackEffects(next));
+}
+
+// ---------- understanding a reply ----------
+
+const BUSY: Phase[] = ['idle', 'checking', 'waitAlone', 'booking', 'sending', 'withdrawing', 'summarising', 'understanding', 'translating', 'reading'];
+/** A reply this long is her telling it, whatever the language. The model is not asked. */
+const LONG_REPLY = 12;
+
+/** The model reads what she meant, because the rules know no words in her language. */
+function modelLed(s: MachineState): boolean {
+  return s.ai && !isCore(s.spoken) && s.spoken !== 'en';
+}
+
+function kindOf(phase: Phase): IntentKind {
+  if (phase === 'greeting') return 'greeting';
+  if (phase === 'readback' || phase === 'edit') return 'confirm';
+  if (phase === 'postMenu') return 'menu';
+  return 'answer';
+}
+
+function route(st: MachineState, text: string, interrupted: boolean, switched: boolean): Step {
+  if (st.phase === 'greeting') return greetingReply(st, text, switched);
+  if (modelLed(st)) {
+    const kind = kindOf(st.phase);
+    if (wordCount(text) >= LONG_REPLY) return actOnIntent(st, text, kind === 'confirm' ? 'correction' : 'answer', interrupted);
+    return classifyStep(st, text, interrupted, switched);
+  }
+  return byRules(st, text, interrupted);
+}
+
+function classifyStep(st: MachineState, text: string, interrupted: boolean, switched: boolean): Step {
+  const kind = kindOf(st.phase);
+  return {
+    state: { ...st, phase: 'understanding', paused: false, pending: { text, interrupted, phase: st.phase, kind, switched } },
+    effects: [{ type: 'classify', kind, text, lang: st.spoken }],
+  };
+}
+
+/**
+ * Her answer to "are you alone?". The rules read the four languages they know; when they cannot tell, and
+ * a model is there, it is asked. Nothing is carried on from an answer that could not be understood: the
+ * next questions are private, so it asks again, in the language she answered in.
+ */
+function greetingReply(st: MachineState, text: string, switched: boolean): Step {
+  // A request to wait beats an answer: "wait, yes I am alone" pauses. The same route as "someone is with me".
+  if (asksToWait(text)) return withLines(st, 'not_alone');
+  const alone = aloneAnswer(text);
+  // Judged by what it says, not its length: "nahi, mere pati abhi mere saath baithe hain" stops the
+  // intake, while a story that happens to say "saath mein" ("khujli ke saath mein jalan") is kept.
+  const story = describesComplaint(text);
+  const someoneNear = wordCount(text) <= 10 && hasAny(normalise(text), NOT_ALONE);
+  if ((alone === 'not_alone' || someoneNear) && !story) return withLines(st, 'not_alone');
+  // She may start describing the problem straight away, even after saying she is alone.
+  if (story) return collect(st, 'open', text);
+  if (alone === 'alone') return withLines(st, 'open');
+  if (st.ai) return classifyStep(st, text, false, switched);
+  // No model to ask. A long reply in the language the question was asked in is taken as her story, as before.
+  if (wordCount(text) >= 5 && !switched) return collect(st, 'open', text);
+  return greetingAgain(st);
+}
+
+/** Words that ask the app to wait, anywhere in a reply (not "stop", which can be part of a story: "the pain does not stop"). */
+const WAIT = ['wait', 'hold on', 'one minute', 'one second', 'just a moment', 'ruko', 'rukiye', 'ruk jao', 'ek minute', 'thoda ruko', 'ठहरो', 'रुको', 'रुकिए', 'एक मिनट'];
+const asksToWait = (text: string) => hasAny(normalise(text), WAIT);
+
+/** The reply could not be understood: ask again, in the language she answered in. After two tries, stop. */
+function greetingAgain(st: MachineState): Step {
+  const tries = st.greetingTries + 1;
+  return withLines({ ...st, greetingTries: tries }, tries >= 3 ? 'not_alone' : 'greeting');
+}
+
+/**
+ * The model's route for her reply to "are you alone?": go on, pause, say it again, or (she skipped the
+ * question and started telling her problem) go on with her words kept. Anything else, and a model that could
+ * not be asked, means ask again: the next questions are private, so it never goes on unless it is sure.
+ */
+function greetingIntent(st: MachineState, pending: NonNullable<MachineState['pending']>, intent: string | null): Step {
+  if (intent === 'proceed') return withLines(st, 'open');
+  if (intent === 'pause') return withLines(st, 'not_alone');
+  if (intent === 'story') return collect(st, 'open', pending.text);
+  return greetingAgain(st);
+}
+
+/** What the model said she meant, acted on exactly as the rules' reading of the four languages is. */
+function actOnIntent(st: MachineState, text: string, intent: string, interrupted: boolean): Step {
+  if (intent === 'quit') return end(st, 'discarded', 'discarded');
+  if (intent === 'pause') return { state: { ...st, paused: true }, effects: [{ type: 'stop' }] };
+  if (intent === 'repeat') return repeat(st);
+  if (st.offeredRepeat && intent === 'yes') return repeat({ ...st, offeredRepeat: false });
+  const finished = intent === 'done' || intent === 'nothing';
+
+  switch (st.phase) {
+    case 'open':
+      if (finished) return st.data.utterances.length ? toFollowUp(st) : { state: st, effects: [listen()] };
+      return collect(st, 'open', text);
+    case 'invite':
+      if (intent === 'done') return toRegather(st);
+      if (intent === 'nothing') return toFollowUp(st);
+      return collect(st, 'invite', text);
+    case 'regather':
+    case 'thinkCheck':
+      if (intent === 'think') return { state: { ...st, phase: 'think', heard: false, lastQuestion: [say(st, 'think_check')] }, effects: [listen('think')] };
+      if (st.phase === 'thinkCheck' && intent === 'yes') return ask(st, 'regather', [say(st, 'go_ahead')]);
+      if (finished) return toReadback(st);
+      return collect(st, st.phase, text);
+    case 'think':
+      if (finished) return toReadback(st);
+      return collect(st, 'regather', text);
+    case 'readback':
+    case 'edit':
+      // A "yes" spoken over the summary is not consent: she has not heard the question yet.
+      if (intent === 'yes' && interrupted) return { state: { ...st, phase: 'readback' }, effects: [say(st, 'summary_outro'), listen()] };
+      if (intent === 'yes') return send(st);
+      if (intent === 'no' && st.phase === 'readback') return ask(st, 'edit', [say(st, 'what_change')]);
+      if (intent === 'remove' || intent === 'correction' || intent === 'no') return applyAndReread(st, text);
+      return ask(st, 'readback', readbackEffects(st));
+    case 'postMenu':
+      if (intent === 'add') return toFollowUp({ ...st, regatherOffers: 0, askedGroups: [] });
+      if (intent === 'withdraw') return { state: { ...st, phase: 'withdrawing' }, effects: [{ type: 'withdraw' }] };
+      return ask(st, 'postMenu', [say(st, 'not_understood')]);
+    default:
+      return { state: st, effects: [] };
+  }
+}
+
+/** The rules' reading of her reply, for the four languages they know (and English). */
+function byRules(st: MachineState, text: string, interrupted: boolean): Step {
   // A "haan" spoken over the summary is not consent: she has not heard the question yet.
-  if (ev.interrupted && (st.phase === 'readback' || st.phase === 'edit') && isYes(text) && !isRemoval(text)) {
+  if (interrupted && (st.phase === 'readback' || st.phase === 'edit') && isYes(text) && !isRemoval(text)) {
     return { state: { ...st, phase: 'readback' }, effects: [say(st, 'summary_outro'), listen()] };
   }
 
   switch (st.phase) {
-    case 'greeting': {
-      if ((isNo(text) && wordCount(text) <= 4) || (wordCount(text) <= 10 && hasAny(normalise(text), NOT_ALONE))) {
-        return { state: { ...st, phase: 'waitAlone' }, effects: [say(st, 'not_alone'), { type: 'ended', outcome: 'not_alone' }] };
-      }
-      // She may start describing the problem straight away.
-      if (wordCount(text) >= 5 && !isYes(text)) return collect(st, 'open', text);
-      return ask(st, 'open', [say(st, 'open_question')]);
-    }
     case 'open':
-      if (isDone(text) || isWhole(text, NOTHING)) {
+      if (isDone(text) || isNothing(text)) {
         return st.data.utterances.length ? toFollowUp(st) : { state: st, effects: [listen()] };
       }
       return collect(st, 'open', text);
     case 'invite':
-      // "bas" ends the follow-ups; "nahi" only skips this one.
+      // "bas" ends the follow-ups; a bare "nahi" only skips this one. "nahi hai" is kept as her answer:
+      // to "does it smell?" it is a reply, and the doctor sees it was answered.
       if (isDone(text)) return toRegather(st);
       if (isWhole(text, NOTHING)) return toFollowUp(st);
       return collect(st, 'invite', text);
@@ -442,22 +835,25 @@ export function step(s: MachineState, ev: Event): Step {
       if (st.phase === 'thinkCheck' && isYes(text) && wordCount(text) <= 3) {
         return ask(st, 'regather', [say(st, 'go_ahead')]);
       }
-      if (isDone(text) || isWhole(text, NOTHING)) return toReadback(st);
+      if (isDone(text) || isNothing(text)) return toReadback(st);
       return collect(st, st.phase, text);
     }
     case 'think':
       // She started speaking during the wait: that is her addition.
-      if (isDone(text) || isWhole(text, NOTHING)) return toReadback(st);
+      if (isDone(text) || isNothing(text)) return toReadback(st);
       return collect(st, 'regather', text);
     case 'readback': {
       if (isRemoval(text) && !['mat bhejo', 'मत भेजो'].map(normalise).includes(normalise(text))) return applyAndReread(st, text);
-      if (isConsent(text) && !isRemoval(text)) return send(st);
+      // Only a plain yes sends it. "haan lekin do mahine se hai" corrects the summary: not consent yet.
+      if (isConsent(text) && !isRemoval(text) && !yesWithCorrection(text)) return send(st);
+      if (isYes(text) && !isRemoval(text) && yesWithCorrection(text)) return applyAndReread(st, text);
       if (isNo(text) && wordCount(text) <= 3) return ask(st, 'edit', [say(st, 'what_change')]);
       if (isNo(text) || isRemoval(text) || wordCount(text) >= 3) return applyAndReread(st, text);
       return ask(st, 'readback', readbackEffects(st));
     }
     case 'edit': {
-      if (isConsent(text)) return send(st);
+      // After "kya badalna hai?", "haan, do mahine" is the change itself, not consent.
+      if (isConsent(text) && !yesWithCorrection(text)) return send(st);
       return applyAndReread(st, text);
     }
     case 'slot':
@@ -477,7 +873,8 @@ export function step(s: MachineState, ev: Event): Step {
 
 function applyAndReread(s: MachineState, text: string): Step {
   // Strip a leading "nahi," so "nahi, do mahine se hai" is read as the correction itself.
-  const cleaned = text.replace(/^\s*(nahi|nahin|no|नहीं|नही)[\s,.।]+/i, '');
+  // Likewise "haan lekin," in front of a correction.
+  const cleaned = withoutYesLead(text.replace(/^\s*(nahi|nahin|no|नहीं|नही)[\s,.।]+/i, ''));
   const { data, changed } = applyEdit(s.data, cleaned);
   // A model can act on wording the rules do not know, so with AI on any real correction counts.
   const forModel = s.ai && !isRemoval(cleaned) && !isWhole(cleaned, [...NOTHING, ...FINISHED]);
@@ -488,7 +885,10 @@ function applyAndReread(s: MachineState, text: string): Step {
     if (rounds >= 3) return end(s, 'not_sent', 'not_sent');
     return ask({ ...s, noChangeRounds: rounds }, 'readback', readbackEffects(s));
   }
-  const next = { ...s, data };
-  if (next.ai && data.ai === undefined) return toReadback(next);
-  return ask(next, 'readback', readbackEffects(next));
+  // A correction that worked: unusable replies are counted again from zero. The summary has changed,
+  // so one translated for her is no longer hers.
+  const next: MachineState = { ...s, data: { ...data, patientText: undefined }, noChangeRounds: 0, summaryLang: undefined };
+  const asked = askEnglish(next); // her new words, in English
+  const r = next.ai && data.ai === undefined ? toReadback(asked.state) : readbackAsk(asked.state);
+  return { state: r.state, effects: [...asked.effects, ...r.effects] };
 }

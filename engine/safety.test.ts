@@ -59,7 +59,7 @@ describe('true closing lines', () => {
   it('does not claim the doctor can see what was not sent', () => {
     const sending = step(atReadback(), heard('haan')).state;
     expect(says(step(sending, { type: 'approved', ok: false, conflict: true }).effects)).toEqual(['locked_out']);
-    expect(says(step(sending, { type: 'approved', ok: false, conflict: true, closed: true }).effects)).toEqual(['closed']);
+    expect(says(step(sending, { type: 'approved', ok: false, conflict: true, reason: 'closed' }).effects)).toEqual(['appointment_closed']);
   });
 
   it('does not start an intake for a closed appointment', () => {

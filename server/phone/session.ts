@@ -3,8 +3,11 @@
 import type { Lang } from '../../engine/extract';
 import { type Effect, type Event, type MachineState, type Phase, initialState, step } from '../../engine/machine';
 import type { AiResult } from '../../shared/types';
+import type { createIntent } from '../intent';
+import type { createTranslator } from '../lines';
 import { aiCapabilities, type createExtractor, type createSpeech } from '../routes/ai';
 import type { Store } from '../store';
+import type { createUnderstand } from '../understand';
 import { BYTES_PER_MS, RATE, Turn, chunks, stripWav, wav } from './audio';
 import { type Choice, LANG_KEYS, type LineKey, appointmentText, chosenLanguage, keyWord, languageChoices, medicineTexts, menuChoice, patientFor, phoneLine } from './menu';
 
@@ -17,6 +20,10 @@ export interface CallDeps {
   store: Store;
   speech: ReturnType<typeof createSpeech>;
   extract: ReturnType<typeof createExtractor>;
+  // The model's other steps. Without them, or when they fail, the rules carry on alone.
+  understand?: ReturnType<typeof createUnderstand>;
+  translate?: ReturnType<typeof createTranslator>;
+  classify?: ReturnType<typeof createIntent>;
   env: Record<string, string | undefined>;
   /** Audio of fixed lines, shared between calls. Never holds anything about her. */
   cache: Map<string, Buffer>;
@@ -26,15 +33,18 @@ export interface CallDeps {
 
 /** A cut intake waits this long for her to call back. */
 const HELD_MS = 10 * 60_000;
+type Understood = Extract<Event, { type: 'understood' }>['result'];
+
 /** Parts of an intake there is nothing to pick up from. */
 const NOT_HELD = new Set<Phase>(['idle', 'greeting', 'checking', 'waitAlone', 'postMenu', 'booking', 'sending', 'withdrawing']);
 
-type Enrich = Extract<Effect, { type: 'enrich' }>;
+/** A step the machine waits on the model for. Asked again if the call dropped while it was out. */
+type Waiting = Extract<Effect, { type: 'enrich' | 'understand' | 'classify' }>;
 
 export interface Held {
   machine: MachineState;
-  /** The summary that was still being written when the call dropped. */
-  enrich?: Enrich;
+  /** What the model had not yet answered when the call dropped. */
+  enrich?: Waiting;
   until: number;
   resets: number;
   timer: ReturnType<typeof setTimeout>;
@@ -81,6 +91,12 @@ function pieces(text: string): string[] {
 
 export function createCall(socket: Socket, deps: CallDeps) {
   const { store, speech, extract, env } = deps;
+  const unavailable = async () => ({ code: 503, body: {} as object });
+  const understand = deps.understand ?? unavailable;
+  const translate = deps.translate ?? unavailable;
+  const classify = deps.classify ?? unavailable;
+  /** Her words on their way into English. The model reads them once they are in. */
+  const englishPending = new Set<Promise<void>>();
   let streamSid = '';
   let patient = '';
   let lang: Lang = 'hi';
@@ -102,7 +118,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
   let silence = { on: false, think: false, quietAfter: undefined as number | undefined, sec: 0, fired: new Set<number>() };
   let idle = 0;
 
-  let enrich: Enrich | undefined; // asked for and not yet answered
+  let enrich: Waiting | undefined; // asked for and not yet answered
   let resumed: Held | undefined; // picked up from a cut call, and not yet woken by a key
 
   const send = (msg: object) => {
@@ -142,7 +158,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
     clearTimeout(deps.held.get(id)?.timer);
     const expire = setTimeout(() => deps.held.delete(id), left);
     expire.unref?.();
-    deps.held.set(id, { machine, enrich: machine.phase === 'summarising' ? enrich : undefined, until, resets: store.resets(), timer: expire });
+    deps.held.set(id, { machine, enrich: ['summarising', 'reading', 'understanding'].includes(machine.phase) ? enrich : undefined, until, resets: store.resets(), timer: expire });
   }
 
   /**
@@ -168,7 +184,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
     const from = resumed;
     resumed = undefined;
     if (!from?.enrich || !machine) return dispatch({ type: 'tap' });
-    // The summary was lost with the call: write it again.
+    // The model's answer was lost with the call: ask again.
     machine = { ...machine, paused: false };
     enrich = from.enrich;
     push(from.enrich);
@@ -191,7 +207,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
     if (kept) return kept;
     const parts: Buffer[] = [];
     for (const piece of pieces(text)) {
-      const r = await speech.speak({ text: piece, lang: l }, env, { codec: 'linear16', rate: RATE });
+      const r = await speech.speak({ text: piece, lang: l }, env, undefined, { codec: 'linear16', rate: RATE });
       if (!r.audio) return null;
       parts.push(stripWav(r.audio));
     }
@@ -314,8 +330,45 @@ export function createCall(socket: Socket, deps: CallDeps) {
         enrich = t;
         listening = false;
         silence.on = false;
-        const r = await extract({ utterances: t.utterances, lang: t.lang, known: t.known }, env);
+        await Promise.all(englishPending);
+        const english = t.utterances.map((_, i) => machine?.data.english?.[i] || null);
+        const r = await extract({ utterances: t.utterances, english, lang: t.lang, known: t.known }, env);
         dispatch({ type: 'enriched', result: r.code === 200 ? (r.body as { result: AiResult }).result : null });
+        break;
+      }
+      case 'toEnglish': {
+        // In the background: she is not kept waiting for it.
+        const job: Promise<void> = translate({ lang: t.lang, direction: 'to_en', items: [{ key: 'said', text: t.text }] }, env).then((r) => {
+          englishPending.delete(job);
+          const text = r.code === 200 ? ((r.body as { lines: Record<string, string> }).lines.said ?? null) : null;
+          dispatch({ type: 'english', index: t.index, source: t.text, text });
+        });
+        englishPending.add(job);
+        break;
+      }
+      case 'understand': {
+        enrich = t;
+        listening = false;
+        silence.on = false;
+        const [r] = await Promise.all([understand({ utterances: t.utterances, lang: t.lang }, env), ...englishPending]);
+        dispatch({ type: 'understood', result: r.code === 200 ? ((r.body as { result: Understood }).result ?? null) : null });
+        break;
+      }
+      case 'classify': {
+        enrich = t;
+        listening = false;
+        silence.on = false;
+        const r = await classify({ text: t.text, kind: t.kind, lang: t.lang }, env);
+        dispatch({ type: 'classified', intent: r.code === 200 ? ((r.body as { intent?: string }).intent ?? null) : null });
+        break;
+      }
+      case 'translate': {
+        for (const items of [t.items, t.rest]) {
+          if (!items.length) continue;
+          const r = await translate({ lang: t.lang, items, fixed: t.fixed }, env);
+          const body = r.code === 200 ? (r.body as { lines: Record<string, string>; failed?: string[] }) : null;
+          dispatch({ type: 'lines', lang: t.lang, lines: body?.lines ?? {}, failed: body ? (body.failed ?? []) : items.map((i) => i.key) });
+        }
         break;
       }
       case 'book': {
@@ -328,7 +381,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
       case 'add': {
         const r = t.type === 'add' ? store.add(t.brief) : store.approve(t.brief);
         const conflict = r.code === 409;
-        dispatch({ type: 'approved', ok: r.code === 200, conflict, closed: conflict && errorOf(r.body) !== 'already unlocked' });
+        dispatch({ type: 'approved', ok: r.code === 200, conflict, reason: conflict ? (errorOf(r.body) === 'already unlocked' ? 'locked' : 'closed') : undefined });
         break;
       }
       case 'withdraw': {

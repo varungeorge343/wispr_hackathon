@@ -34,7 +34,7 @@ The same flow is in `README.md`; change both together. It is kept simple so it a
 
 **Whole visit:** Reset, tick **Sunita not booked yet** on the Demo panel, speak the flow above and answer the time offer with `subah`. Add `peshab mein jalan bhi hai` on **My care**, jump to 9:51 tomorrow, and on **Doctor** open the brief (marked New), use the example prescription, save and end. **Care** then shows the medicines and **Pharmacist** records part sales.
 
-After an answer the app waits for quiet (or `bas`) before moving on. A headless run needs a fake `SpeechRecognition` to feed her words.
+After an answer the app waits for quiet (or `bas`) before moving on. A headless run needs a fake `SpeechRecognition` to feed her words, and a microphone: the patient view will not start without one (it says why, aloud). Launch Chrome with `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream`.
 
 When driving the UI with a headless browser, stub `speechSynthesis.speak` to fire `onend` quickly, or every spoken line takes seconds. Switching tabs (`#patient` / `#care` / `#doctor` / `#pharmacist` / `#demo`) is a hash change, not a reload: reload the page after rebuilding or you will test stale CSS and JS.
 

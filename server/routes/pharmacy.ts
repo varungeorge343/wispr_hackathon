@@ -1,20 +1,20 @@
 import { Router } from 'express';
-import { store } from '../store';
+import { storeFor } from '../store';
 
 // Dev B: the pharmacy counter. Dispensing fields only: never why a medicine was written.
 const router = Router();
 
-router.get('/', (_req, res) => {
-  res.set('Cache-Control', 'no-store').json(store.pharmacyList());
+router.get('/', (req, res) => {
+  res.set('Cache-Control', 'no-store').json(storeFor(req).pharmacyList());
 });
 
 router.post('/dispense', (req, res) => {
-  const r = store.dispense(req.body);
+  const r = storeFor(req).dispense(req.body);
   res.status(r.code).json(r.body);
 });
 
 router.post('/undo', (req, res) => {
-  const r = store.undoSale(req.body);
+  const r = storeFor(req).undoSale(req.body);
   res.status(r.code).json(r.body);
 });
 

@@ -229,7 +229,8 @@ export function createStore() {
         phrases.set(entry.phrase, kept);
       }
       sweep(); // a brief sent after unlock time is unlocked on arrival
-      return { code: 200, body: intakeStatus(a.appointment_id) };
+      // The status only: the brief she just sent is not sent back over the wire.
+      return { code: 200, body: { status: intakeStatus(a.appointment_id).status } };
     },
 
     /** Something she forgot: only the addition arrives, and it is merged into what she already sent. */
@@ -579,3 +580,39 @@ function sanitise(b: BriefInput): BriefInput {
 
 export type Store = ReturnType<typeof createStore>;
 export const store = createStore();
+
+// ---------- one demo per browser ----------
+// On a shared live link every mentor gets their own clock, schedule and briefs, so one person's
+// intake, Reset or clock change never reaches another. The id is random and held in the browser.
+
+const SESSION_ID = /^[A-Za-z0-9_-]{16,64}$/;
+const SESSION_IDLE_MS = 2 * 60 * 60_000;
+const MAX_SESSIONS = 1000;
+const sessions = new Map<string, { store: Store; seen: number }>();
+
+/** The session id a request carries, if it is well formed. */
+export function sessionOf(req: { get(name: string): string | undefined }): string | undefined {
+  const id = req.get('x-demo-session');
+  return id && SESSION_ID.test(id) ? id : undefined;
+}
+
+/**
+ * The store for the browser that sent the request. Without a session id, the shared one. With the phone
+ * line on, everyone shares it too: a call has no browser, and its intake must reach the doctor's screen.
+ */
+export function storeFor(req: { get(name: string): string | undefined }, now = Date.now()): Store {
+  const id = sessionOf(req);
+  if (!id || process.env.PHONE_STREAM_SECRET?.trim()) return store;
+  for (const [key, s] of sessions) if (now - s.seen > SESSION_IDLE_MS) sessions.delete(key);
+  let s = sessions.get(id);
+  if (!s) {
+    if (sessions.size >= MAX_SESSIONS) {
+      const oldest = [...sessions.entries()].sort((x, y) => x[1].seen - y[1].seen)[0];
+      if (oldest) sessions.delete(oldest[0]);
+    }
+    s = { store: createStore(), seen: now };
+    sessions.set(id, s);
+  }
+  s.seen = now;
+  return s.store;
+}

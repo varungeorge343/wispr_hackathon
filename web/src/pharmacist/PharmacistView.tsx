@@ -3,6 +3,7 @@ import care from '../../../engine/care.json';
 import { type CareLang, scheduleCode, SLOTS } from '../../../engine/prescription';
 import type { PharmacyItem, PharmacyPrescription } from '../../../shared/types';
 import './pharmacist.css';
+import { api } from '../demoSession';
 
 // Dev B: the counter. How to take each medicine and how much has been sold, across visits.
 // The server sends no reason, diagnosis or intake, so none can be shown here.
@@ -17,7 +18,7 @@ export default function PharmacistView() {
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch('/api/pharmacy');
+      const res = await api('/api/pharmacy');
       if (!res.ok) throw new Error();
       setList((await res.json()) as PharmacyPrescription[]);
       setError('');
@@ -93,7 +94,7 @@ function Undo({ prescription, onDone }: { prescription: string; onDone: () => Pr
   const undo = async () => {
     setBusy(true);
     try {
-      await fetch('/api/pharmacy/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prescription_id: prescription }) });
+      await api('/api/pharmacy/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prescription_id: prescription }) });
       await onDone();
     } catch {
       /* the next refresh says the server cannot be reached */
@@ -120,7 +121,7 @@ function Line({ prescription, item, lang, onSold }: { prescription: string; item
     setNote('');
     setBusy(true);
     try {
-      const res = await fetch('/api/pharmacy/dispense', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prescription_id: prescription, item_id: item.item_id, units: n, request_id: request.current }) });
+      const res = await api('/api/pharmacy/dispense', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prescription_id: prescription, item_id: item.item_id, units: n, request_id: request.current }) });
       request.current = newRequest();
       if (!res.ok) setNote('Not recorded: check how many are left.');
       setCount('1');

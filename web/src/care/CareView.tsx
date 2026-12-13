@@ -7,6 +7,7 @@ import { buildBrief, derive, emptyIntake, UNREAD_EN } from '../../../engine/summ
 import type { AiCapabilities, AiResult, BriefInput, CareItem, CareView as View, DemoState, IntakeStatus } from '../../../shared/types';
 import { VoiceIO, voicesAvailable } from '../patient/voice';
 import './care.css';
+import { api } from '../demoSession';
 
 // Dev A: her Care screen. Unlike the intake phone it has words, in her language, with icons and audio:
 // the appointment, something she forgot to tell the doctor, and how to take each medicine.
@@ -17,13 +18,13 @@ const ui = (key: keyof typeof care.ui, lang: CareLang) => care.ui[key][lang];
 
 async function getJson<T>(url: string): Promise<T | null> {
   try {
-    const res = await fetch(url);
+    const res = await api(url);
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;
   }
 }
-const postJson = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const postJson = (url: string, body: unknown) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export default function CareView({ patient }: { patient: string }) {
   const [view, setView] = useState<View | null>(null);

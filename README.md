@@ -152,7 +152,7 @@ Already there after a reset: **Lakshmi**, booked tomorrow with a symptom added l
 - **Interrupting:** she can talk over the app. The greeting, the urgent warning, the consent question and the closing lines always finish, and a "haan" spoken over the summary does not send it.
 - **Pausing for privacy:** a clearly different voice in the room pauses the intake. Tapping the button or saying `ruko` also pauses; tapping again resumes.
 - **Sound cues:** a soft sound when it is her turn, on a pause, and when the summary is sent.
-- **Language:** the start follows her location; if she answers in another of the four languages, the replies switch.
+- **Language:** the start follows her location. If she answers in another language, the app notices which one, says the greeting again in it, and goes on in it. With a key this covers every language Sarvam can hear (22 Indian languages and English): Hindi, Tamil, Bengali and Marathi have hand-written lines; for the others the lines are translated the first time they are needed. If she answers the first question in a way it cannot understand, it asks again instead of carrying on.
 - **Other commands:** `dobara` (repeat), `band karo` (discard everything).
 
 Other scenarios:
@@ -163,10 +163,12 @@ Other scenarios:
 
 ## How it works
 
+The full mechanics, with a worked example for each step, are in [docs/how-the-system-works.md](docs/how-the-system-works.md). The summary:
+
 - **The conversation engine runs in the browser** (`engine/`): a state machine plus JSON files for the question bank (30 items), a colloquial glossary (45 entries, Hindi/Hinglish in both Devanagari and romanised spellings, plus a few in Tamil, Bengali and Marathi), 6 red-flag rules and every spoken line.
 - **What is sent:** only the summary she approved, the term list and the history checklist (`POST /api/intake/approve`; something added later goes alone to `POST /api/intake/add` and the server merges it). No route reads a brief back to the patient side, and the doctor's route answers 423 until it unlocks. In AI mode, her words also go to the model service (`POST /api/ai/extract`), and her audio and the app's lines to Sarvam speech (`/api/ai/stt`, `/api/ai/tts`); our server neither stores nor logs them. The transcript is cleared from memory when the intake ends.
 - **English for the doctor:** the brief uses clinical terms. Her own phrase appears only in Latin letters. Where an answer was not understood it says so instead of guessing.
-- **The server** (`server/`) holds briefs in memory only and enforces the access window: unlock at the earlier of slot − 10 min or the previous patient finishing, never before slot − 30 min; delete on end consultation, next consultation started, cancel, no-show, withdrawal, or 2 hours 15 minutes after the slot starts. Items she removed are shown to the doctor as "Not asked". It never logs request bodies.
+- **The server** (`server/`) holds briefs in memory only and enforces the access window: unlock at the earlier of slot − 10 min or the previous patient finishing, never before slot − 30 min; delete on end consultation, next consultation started, cancel, no-show, withdrawal, or slot start + slot length + 2 hours (for a 15-minute slot at 16:30, 18:45). Items she removed are shown to the doctor as "Not asked". It never logs request bodies.
 - **Voice** uses the browser's Web Speech API: recognition in `hi-IN`, `ta-IN`, `bn-IN` or `mr-IN`, and a female voice at 1x speed. To allow interrupting, recognition stays on while the app speaks, and words matching the app's own sentence are ignored. With a key, each of her turns is recorded in the page, sent once to Saaras (`saaras:v4`) and dropped, and lines are spoken by Bulbul (`bulbul:v4-flash`). An interrupted reply uses the browser's text, so the app's own voice is never sent.
 - **Prescriptions** are read by rules (`engine/prescription.ts`). A field the words do not clearly give stays empty: not stated, negated ("not after food"), tapered ("then"), or said two ways. Words the rules did not use are listed and the row must be ticked. Weekly and as-needed medicines are refused, not guessed. Wording for her comes only from fixed translations (`engine/care.json`), including about 20 reasons. A reason that is not on the list reads "ask your doctor what this is for"; no model translates anything about medicines.
 - **What outlives the visit:** the brief is deleted as before. The prescription and its sales stay: medicines, timing, food, counts and a reason chosen from the fixed list. The doctor's own wording is not saved. A medicine name can still hint at a condition.
@@ -188,6 +190,8 @@ Other scenarios:
 - The second-voice check uses pitch and loudness, not a speaker model. A similar voice is not caught, someone talking over her mostly is not, and her own voice can trigger it if her pitch changes a lot. Someone who enters silently cannot be detected.
 - Interrupting depends on the speakers and the room. If the app cuts itself off, use headphones.
 - Tamil, Bengali and Marathi lines are prototype translations, not yet checked by native speakers. Some browsers have no voice for them; Edge usually has more Indian voices.
+- Every other language is translated by machine (Sarvam-Translate) and not checked by native speakers. Bulbul can speak 11 languages; Nepali, Konkani, Maithili, Dogri, Bodo, Sanskrit and Assamese borrow the voice of Hindi or Bengali, which share their script. Urdu, Kashmiri, Sindhi, Santali and Manipuri have no voice, so the browser's voice is used if it has one, and the text is only shown if not. In these languages the rules know no words, so the model reads each short reply, which adds about a second to it.
+- In key mode, what she says is also translated to English (Sarvam-Translate) so the phrase list, which knows English, can read it in any language, and the model reads her story once before the follow-up question. Things found only through the translation are marked Low confidence for the doctor to confirm. Both depend on translation quality, which has not been measured on real speech.
 - The question bank and glossary are not clinically validated. The pilot numbers on the demo panel count this demo only.
 
 ## Project layout

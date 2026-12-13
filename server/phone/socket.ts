@@ -4,7 +4,10 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import { createExtractor, createSpeech } from '../routes/ai';
+import { createIntent } from '../intent';
+import { createTranslator } from '../lines';
 import { store } from '../store';
+import { createUnderstand } from '../understand';
 import { createCall, type CallDeps } from './session';
 
 export const PATH = '/api/phone/stream';
@@ -19,7 +22,7 @@ export function allowed(header: string | undefined, secret: string | undefined):
 
 export function attachPhone(server: Server, env: CallDeps['env'] = process.env, deps?: Partial<CallDeps>) {
   // The phone has its own speech service, so calls and the web app do not share one daily cap.
-  const shared: CallDeps = { store, speech: createSpeech(), extract: createExtractor(), env, cache: new Map(), held: new Map(), ...deps };
+  const shared: CallDeps = { store, speech: createSpeech(), extract: createExtractor(), understand: createUnderstand(), translate: createTranslator(), classify: createIntent(), env, cache: new Map(), held: new Map(), ...deps };
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {

@@ -183,6 +183,9 @@ Then speak what you typed in Part 2. Wait for each line to finish before answeri
 
 ### See it on the doctor's side
 
+While `PHONE_STREAM_SECRET` is set, every browser shares one demo, so that what she says on a call reaches the doctor screen. Without it, each browser has its own demo.
+
+
 On the laptop, open these (password `demo`):
 
 1. `http://localhost:5173/doctor`: Sunita shows "Intake ready, unlocks 4:20".

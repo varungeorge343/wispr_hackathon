@@ -2,13 +2,16 @@
 // Uses the browser's Web Speech API (Chrome and Edge). With a Sarvam key, the browser still notices
 // when she starts, stops or interrupts, but her words come from Sarvam and its voice speaks: each turn
 // is recorded in page memory, sent once and dropped. Without a key nothing is recorded.
-import { type Lang, wordCount } from '../../../engine/extract';
+import { wordCount } from '../../../engine/extract';
+import { LANGUAGES, isCore, languageOf, recognitionCode, trustLanguage } from '../../../engine/languages';
 import { isHerSpeech, stripEcho } from './echo';
 import { Clip, type Heard, fetchSpeech, transcribe } from './sarvamVoice';
 import { type Reading, SpeakerCheck, detectPitch } from './speakerCheck';
 
-export const LANG_CODES: Record<Lang, string> = { hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', mr: 'mr-IN' };
-export const LANG_NAMES: Record<Lang, string> = { hi: 'Hindi', ta: 'Tamil', bn: 'Bengali', mr: 'Marathi' };
+/** A language the page is in: any language Sarvam can hear, by its short code ("hi", "te", "kok"). */
+type Lang = string;
+/** The browser's code for a language, for its own voices. */
+const browserCode = (lang: Lang) => languageOf(lang)?.browser ?? 'hi-IN';
 
 /** A pause shorter than this is part of the same answer (v4 4.3). */
 const END_OF_ANSWER_MS = 2500;
@@ -203,8 +206,10 @@ export class VoiceIO {
 
   private browserSpeak(text: string, lang: Lang, token: number): Promise<void> {
     if (!('speechSynthesis' in window)) return wait(Math.min(4000, 400 + text.length * 40));
-    const code = LANG_CODES[lang];
+    const code = browserCode(lang);
     const voice = pickVoice(code);
+    // No voice can read this language (Bulbul has none, and neither has the browser): the text is on screen.
+    if (!voice && !isCore(lang) && lang !== 'en') return wait(Math.min(4000, 400 + text.length * 40));
     // "डॉ." is a short form, not the end of a sentence.
     const parts = text.split(/(?<=[।.?!])(?<!डॉ\.|डा\.|Dr\.)\s+/).filter((p) => p.trim());
     this.speaking = true;
@@ -304,7 +309,7 @@ export class VoiceIO {
   }
 
   private prepareRec(lang: Lang): boolean {
-    this.lang = LANG_CODES[lang];
+    this.lang = recognitionCode(lang);
     const Ctor = recognitionCtor();
     if (!Ctor) return false;
     if (!this.rec) {
@@ -316,11 +321,11 @@ export class VoiceIO {
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           this.listening = false;
           this.monitoring = false;
-          this.events.onMicProblem('Speech recognition was blocked. Allow the microphone for this site.');
+          this.events.onMicProblem('Speech recognition was blocked. Allow the microphone in the browser, then reload the page.');
         } else if (e.error === 'network') {
-          this.events.onMicProblem('Speech recognition needs the internet.');
+          this.events.onMicProblem('Speech recognition needs internet. Check the connection; it retries on its own.');
         } else if (e.error === 'language-not-supported') {
-          this.events.onMicProblem(`This browser cannot recognise ${this.lang}. Try Chrome.`);
+          this.events.onMicProblem(`This browser cannot recognise ${this.lang}. Try Chrome or Edge, or add a SARVAM_API_KEY.`);
         }
       };
       this.rec.onend = () => {
@@ -383,8 +388,9 @@ export class VoiceIO {
       this.pending--;
       if (generation !== this.generation) return; // paused or moved on
       if (clip && !heardBy && text) this.events.onNote('Sarvam could not write out that reply: used the browser.');
-      // A word or two in another language is too little to switch on: the browser's text is used.
-      const doubtful = heardBy?.lang && heardBy.lang !== current && wordCount(heardBy.text) < 3;
+      // A word or two in a script several languages share is too little to switch on: the browser's text is used.
+      // A short reply in a script only one language uses (Telugu, Tamil ...) names its language plainly, and is kept.
+      const doubtful = heardBy?.lang && !trustLanguage(heardBy.text, heardBy.lang, current, wordCount(heardBy.text));
       const kept = doubtful ? null : heardBy;
       const words = kept?.text ?? text;
       if (words) this.events.onUtterance(words, interrupted, kept?.lang);
@@ -468,7 +474,7 @@ function wait(ms: number) {
 export function pickVoice(code: string): SpeechSynthesisVoice | undefined {
   if (!('speechSynthesis' in window)) return undefined;
   const voices = speechSynthesis.getVoices();
-  const base = code.slice(0, 2).toLowerCase();
+  const base = code.split(/[-_]/)[0].toLowerCase(); // "kok-IN" is Konkani, not Korean
   const forLang = voices.filter((v) => v.lang.replace('_', '-').toLowerCase().startsWith(base));
   const exact = forLang.filter((v) => v.lang.replace('_', '-').toLowerCase() === code.toLowerCase());
   const pool = exact.length ? exact : forLang;
@@ -476,8 +482,8 @@ export function pickVoice(code: string): SpeechSynthesisVoice | undefined {
 }
 
 /** Which of our languages this browser can speak aloud. */
-export function voicesAvailable(): Record<Lang, boolean> {
-  const out = {} as Record<Lang, boolean>;
-  for (const [lang, code] of Object.entries(LANG_CODES) as [Lang, string][]) out[lang] = Boolean(pickVoice(code));
+export function voicesAvailable(): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const l of LANGUAGES) out[l.code] = Boolean(pickVoice(l.browser));
   return out;
 }

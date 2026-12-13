@@ -1,7 +1,9 @@
 // Dev A: Sarvam's listening (Saaras) and voice (Bulbul), used only when the server has a key. Her turn
 // is recorded in page memory, sent once through our server and dropped. Every failure returns null, so
 // the browser's own speech takes over.
-import type { Lang } from '../../../engine/extract';
+/** Any language Sarvam can hear, by its short code. */
+type Lang = string;
+import { api } from '../demoSession';
 
 const TIMEOUT_MS = 6000;
 /** The listening service takes at most 30 seconds, so a longer turn is recorded in pieces. */
@@ -61,7 +63,7 @@ export async function transcribe(pieces: Blob[], lang: Lang | 'auto'): Promise<H
     let text = '';
     let heard: Lang | undefined;
     for (const piece of pieces) {
-      const res = await fetch(`/api/ai/stt?lang=${lang}`, {
+      const res = await api(`/api/ai/stt?lang=${lang}`, {
         method: 'POST',
         headers: { 'Content-Type': piece.type.split(';')[0] || 'audio/webm' },
         body: piece,
@@ -80,7 +82,7 @@ export async function transcribe(pieces: Blob[], lang: Lang | 'auto'): Promise<H
 
 export async function fetchSpeech(text: string, lang: Lang, cancel: AbortSignal): Promise<Blob | null> {
   try {
-    const res = await fetch('/api/ai/tts', {
+    const res = await api('/api/ai/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, lang }),

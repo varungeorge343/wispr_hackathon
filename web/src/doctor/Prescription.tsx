@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import care from '../../../engine/care.json';
 import { type CareLang, type DictatedItem, instructionText, matchPurpose, parseDictation, SLOTS } from '../../../engine/prescription';
 import type { CareItem, Food, PrescriptionItem, UnitKind } from '../../../shared/types';
+import { api } from '../demoSession';
 
 // Dev B: the prescription. The doctor dictates into the box (Wispr Flow types there; typing or pasting
 // works too), the rules read it into rows, and nothing is saved until every row is complete.
@@ -95,7 +96,7 @@ export default function Prescription({ appointmentId, name }: { appointmentId: s
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/doctor/prescription/${appointmentId}`);
+      const res = await api(`/api/doctor/prescription/${appointmentId}`);
       if (res.ok) {
         const saved = ((await res.json()) as { items: CareItem[] }).items.map(savedDraft);
         setRows(saved);
@@ -136,7 +137,7 @@ export default function Prescription({ appointmentId, name }: { appointmentId: s
   const save = async () => {
     try {
       const payload = rows.flatMap((d, i) => (d.sold || !items[i] ? [] : [{ ...items[i], ...(d.item_id ? { item_id: d.item_id } : {}) }]));
-      const res = await fetch('/api/doctor/prescription', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appointment_id: appointmentId, items: payload }) });
+      const res = await api('/api/doctor/prescription', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appointment_id: appointmentId, items: payload }) });
       if (res.ok) {
         unsaved.delete(appointmentId);
         setDirty(false);

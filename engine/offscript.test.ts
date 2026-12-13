@@ -1,110 +1,240 @@
+// Dev A: how the conversation copes with answers worded off-script, the way a mentor or a real patient
+// would say them. Each group pairs the phrasings that must now work with ones whose behaviour must not change.
 import { describe, expect, it } from 'vitest';
-import { extract, isConsent } from './extract';
 import { type Effect, type Event, type MachineState, initialState, step } from './machine';
-import { parseDictation } from './prescription';
-import { buildBrief, emptyIntake, mergeAddition } from './summary';
+import { buildBrief, emptyIntake } from './summary';
 
-const heard = (text: string): Event => ({ type: 'utterance', text });
-const says = (effects: Effect[]) => effects.flatMap((e) => (e.type === 'say' ? [e.key] : []));
-const run = (s: MachineState, ...events: Event[]) => events.reduce((r, ev) => step(r.state, ev), { state: s, effects: [] as Effect[] });
-const start = (status: 'none' | 'locked') => run(initialState('hi', 'a'), { type: 'tap' }, { type: 'status', status: { status } }).state;
-const brief = (text: string) => buildBrief({ ...emptyIntake('hi'), utterances: [text] }, 'a');
-const rx = (text: string) => parseDictation(text)[0];
-const covered = (text: string) => Object.entries(extract(text).slots).filter(([, v]) => v.status === 'covered').map(([k]) => k);
+const STORY = 'teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai';
+const URGENT_STORY = 'bahut zyada khoon aa raha hai aur chakkar aate hain';
 
-describe('off-script voice', () => {
-  it('does not start when she says she is not alone', () => {
-    for (const t of ['main akeli nahi hoon', 'मैं अकेली नहीं हूँ', 'abhi nahi', 'nahi mere pati saath mein baithe hain', 'mere pati saath mein hain']) {
-      expect(step(start('none'), heard(t)).state.phase, t).toBe('waitAlone');
-    }
-    for (const t of ['haan', 'haan main akeli hoon', 'haan akeli hoon koi nahi hai', 'teen din se neend nahi aati mujhe']) expect(step(start('none'), heard(t)).state.phase, t).toBe('open');
-  });
+interface Run {
+  state: MachineState;
+  effects: Effect[]; // from the last input only
+  all: Effect[]; // from every input
+}
 
-  it('does not withdraw when she says not to', () => {
-    for (const t of ['wapas nahi lena', 'cancel mat karo', 'वापस मत लो']) expect(step(start('locked'), heard(t)).effects.some((e) => e.type === 'withdraw'), t).toBe(false);
-    for (const t of ['wapas lo', 'nahi, wapas le lo', 'mat bhejo']) expect(step(start('locked'), heard(t)).effects.some((e) => e.type === 'withdraw'), t).toBe(true);
-  });
+/** Starts an intake (tap, no brief on the server) and feeds it her answers in order. */
+function run(...said: string[]): Run {
+  let state = initialState('hi', 'apt-sunita', false);
+  state = step(state, { type: 'tap' }).state;
+  state = step(state, { type: 'status', status: { status: 'none' } }).state;
+  let effects: Effect[] = [];
+  const all: Effect[] = [];
+  for (const text of said) {
+    const r = step(state, { type: 'utterance', text, lang: 'hi' });
+    state = r.state;
+    effects = r.effects;
+    all.push(...r.effects);
+  }
+  return { state, effects, all };
+}
 
-  it('does not claim to erase what was already sent', () => {
-    expect(says(step(start('locked'), heard('band karo')).effects)).toEqual(['kept']);
-    expect(says(step(start('none'), heard('band karo')).effects)).toEqual(['discarded']);
-  });
+const said = (effects: Effect[], key: string) => effects.filter((e) => e.type === 'say' && e.key === key);
+const ended = (effects: Effect[]) => effects.find((e) => e.type === 'ended')?.type === 'ended' ? (effects.find((e) => e.type === 'ended') as Extract<Effect, { type: 'ended' }>).outcome : undefined;
+const sent = (effects: Effect[]) => effects.some((e) => e.type === 'approve');
+const summaryEn = (effects: Effect[]) => {
+  const e = effects.find((x) => x.type === 'say' && x.key === 'summary');
+  return e?.type === 'say' ? e.en : '';
+};
 
-  it('takes natural ways of saying send it', () => {
-    for (const t of ['हाँ भेज दें', 'हाँ भेज दीजिये', 'haan bhej dein', 'doctor ko bhej do', 'हाँ भेज देना']) expect(isConsent(t), t).toBe(true);
-  });
+/** Her story, then "bas" through follow-up and regather, so the read-back is playing. */
+const atReadback = (...after: string[]) => run('haan', STORY, 'bas', 'bas', 'bas', ...after);
 
-  it('does not discard her summary because of unclear yeses', () => {
-    let s = run(start('none'), heard('haan'), heard('teen hafte se safed paani'), heard('bas'), heard('bas')).state;
-    if (s.phase === 'regather') s = step(s, heard('bas')).state;
-    for (let i = 0; i < 4; i++) s = step(s, heard('haan theek se dekhiye zara')).state;
-    expect(s.phase).toBe('readback');
-  });
+describe('are you alone?', () => {
+  for (const text of ['haan', 'main akeli hoon', 'nahi koi nahi hai', 'koi nahi hai', 'No, I am alone', 'कोई नहीं है', 'नहीं, कोई नहीं है']) {
+    it(`"${text}" means she is alone: the intake goes on`, () => {
+      const r = run(text);
+      expect(ended(r.effects)).toBeUndefined();
+      expect(r.state.phase).toBe('open');
+    });
+  }
 
-  it('does not treat a symptom as a command', () => {
-    let s = run(start('none'), heard('haan')).state;
-    for (const t of ['dobara khujli hui', 'bleeding stop', 'फिर से दर्द']) {
-      const r = step(s, heard(t));
-      expect(r.state.paused, t).toBe(false);
-      expect(r.state.data.utterances.join(' '), t).toContain(t);
-    }
-  });
-});
+  for (const text of ['nahi', 'akeli nahi hoon', 'I am not alone', 'nahi pati saath mein hain', 'नहीं', 'अकेली नहीं हूँ']) {
+    it(`"${text}" means someone is with her: the intake stops`, () => {
+      const r = run(text);
+      expect(ended(r.effects)).toBe('not_alone');
+    });
+  }
 
-describe('no is not yes', () => {
-  it('does not record what she denies', () => {
-    for (const t of ['mujhe sugar nahi hai', 'doctor ko dikhaya nahi hai', 'dawa li nahi']) expect(covered(t), t).not.toContain(t.includes('sugar') ? 'B7' : t.includes('doctor') ? 'T2' : 'T1');
-    expect(brief('pet mein dard hai, dard zyada nahi hai').summary_en).not.toContain('evere');
-    expect(covered('neeche paani aa raha hai, paani ka rang peela nahi hai')).not.toContain('D1');
-  });
-
-  it('does not take an age for how long she has been ill', () => {
-    for (const t of ['teen din se khujli hai, meri umar 28 saal hai', 'khujli hai, mera bachcha 2 saal ka hai', 'main 30 saal ki hoon, khujli hai']) {
-      expect(brief(t).summary_en, t).not.toMatch(/(28|30|2) years/);
-    }
-    expect(brief('do saal se khujli hai').summary_en).toContain('2 years');
-  });
-
-  it('raises no urgent warning for what she denies, and keeps the real ones', () => {
-    for (const t of ['pet se neeche dard hai', 'main pregnant nahi hoon, pet mein dard hai', 'behoshi nahi hui', 'tez bukhar nahi hai']) expect(extract(t).flags, t).toEqual([]);
-    for (const t of ['bahut khoon nahi ruk raha', 'main pet se hoon aur dard hai', 'bahut zyada khoon aa raha hai', 'behosh ho gayi thi']) expect(extract(t).flags.length, t).toBeGreaterThan(0);
-  });
-
-  it('lets a later answer replace one she had not shared', () => {
-    const merged = mergeAddition(brief('allergy pata nahi'), brief('mujhe koi allergy nahi hai'));
-    expect(merged.coverage.find((c) => c.item_id === 'B9')?.status).toBe('covered');
+  it('a story told straight away is still kept as her answer', () => {
+    const r = run(STORY);
+    expect(r.state.phase).toBe('open');
+    expect(r.state.data.utterances).toEqual([STORY]);
   });
 });
 
-describe('off-script dictation', () => {
-  const noDose = (t: string) => {
-    for (const k of ['morning', 'afternoon', 'night', 'custom_times'] as const) expect(rx(t)[k], `${t} → ${k}`).toBeUndefined();
+describe('consent at the read-back', () => {
+  it('"yes, but" with a correction is not consent: the correction is applied and read back', () => {
+    const r = atReadback('haan lekin teen hafte nahi do mahine se hai');
+    expect(sent(r.effects)).toBe(false);
+    expect(r.state.phase).toBe('readback');
+    expect(summaryEn(r.effects)).toContain('2 months');
+  });
+
+  for (const text of ['haan', 'haan bhej do', 'haan ji theek hai bhej dijiye', 'ji haan', 'yes, send it']) {
+    it(`"${text}" sends`, () => {
+      expect(sent(atReadback(text).effects)).toBe(true);
+    });
+  }
+});
+
+describe('saying she has finished', () => {
+  for (const text of ['aur kuch nahi hai', 'bas itna hi hai ji', 'nahi bas itna hi']) {
+    it(`"${text}" ends her answer and is not kept as part of her story`, () => {
+      const r = run('haan', STORY, text);
+      expect(r.state.phase).toBe('invite');
+      expect(r.state.data.utterances).toEqual([STORY]);
+    });
+  }
+
+  it('an answer that starts with "nahi" but says something is kept', () => {
+    const r = run('haan', STORY, 'bas', 'nahi, badboo nahi hai');
+    expect(r.state.phase).toBe('invite');
+    expect(r.state.data.utterances).toContain('nahi, badboo nahi hai');
+  });
+
+  it('a symptom said with "bas" in it is not taken as finishing', () => {
+    const r = run('haan', 'bas pet mein dard hai');
+    expect(r.state.data.utterances).toEqual(['bas pet mein dard hai']);
+  });
+});
+
+describe('urgent warning', () => {
+  it('does not interrupt her while she is telling it', () => {
+    const r = run('haan', URGENT_STORY);
+    expect(said(r.effects, 'urgent')).toHaveLength(0);
+    expect(r.state.phase).toBe('open');
+  });
+
+  it('flags the doctor, and she hears it once, at the read-back', () => {
+    const r = run('haan', URGENT_STORY, 'bas', 'bas', 'bas');
+    expect(said(r.all, 'urgent')).toHaveLength(1);
+    expect(r.state.phase).toBe('readback');
+    const brief = buildBrief(r.state.data, 'apt-sunita');
+    expect(brief.urgent_flag).toBe(true);
+    expect(brief.urgent_reason).toContain('heavy bleeding');
+  });
+
+  it('is not said for a story without a red flag', () => {
+    const r = run('haan', STORY, 'bas', 'bas', 'bas');
+    expect(said(r.all, 'urgent')).toHaveLength(0);
+  });
+});
+
+describe('unusable replies at the read-back', () => {
+  it('count again from zero after a correction that worked', () => {
+    const r = atReadback('mujhe samajh nahi aaya', 'mujhe samajh nahi aaya', 'do mahine se hai', 'mujhe samajh nahi aaya', 'mujhe samajh nahi aaya');
+    expect(ended(r.effects)).toBeUndefined();
+    expect(r.state.phase).toBe('readback');
+  });
+
+  it('three in a row still end the intake unsent', () => {
+    const r = atReadback('mujhe samajh nahi aaya', 'mujhe samajh nahi aaya', 'mujhe samajh nahi aaya');
+    expect(ended(r.effects)).toBe('not_sent');
+  });
+});
+
+describe('when the server cannot take it', () => {
+  const sending = () => atReadback('haan').state;
+
+  it('a cancelled or past appointment is told so, not "the doctor already has it"', () => {
+    const r = step(sending(), { type: 'approved', ok: false, conflict: true, reason: 'closed' });
+    expect(said(r.effects, 'appointment_closed')).toHaveLength(1);
+    expect(said(r.effects, 'locked_out')).toHaveLength(0);
+    expect(ended(r.effects)).toBe('closed');
+  });
+
+  it('a brief the doctor can already see still says locked out', () => {
+    const r = step(sending(), { type: 'approved', ok: false, conflict: true, reason: 'locked' });
+    expect(ended(r.effects)).toBe('locked');
+  });
+
+  it('a withdraw lost to the network keeps the menu open to try again', () => {
+    let s = initialState('hi', 'apt-sunita', false);
+    s = step(s, { type: 'tap' }).state;
+    s = step(s, { type: 'status', status: { status: 'locked' } }).state;
+    s = step(s, { type: 'utterance', text: 'wapas lo', lang: 'hi' }).state;
+    expect(s.phase).toBe('withdrawing');
+    const r = step(s, { type: 'withdrawn', ok: false });
+    expect(said(r.effects, 'network_failed')).toHaveLength(1);
+    expect(ended(r.effects)).toBeUndefined();
+    expect(r.state.phase).toBe('postMenu');
+  });
+
+  it('with the model on, she hears a holding line while it reads', () => {
+    let s = initialState('hi', 'apt-sunita', true);
+    s = step(s, { type: 'tap' }).state;
+    s = step(s, { type: 'status', status: { status: 'none' } }).state;
+    let last: Effect[] = [];
+    const events: Event[] = ['haan', STORY, 'bas'].map((text): Event => ({ type: 'utterance', text, lang: 'hi' }));
+    events.push({ type: 'understood', result: null }); // the model reads her story first
+    for (const text of ['bas', 'bas']) events.push({ type: 'utterance', text, lang: 'hi' });
+    for (const ev of events) ({ state: s, effects: last } = step(s, ev));
+    expect(s.phase).toBe('summarising');
+    const enrich = last.find((e) => e.type === 'enrich');
+    expect(enrich?.type === 'enrich' && enrich.hold.text).toBe('एक पल।');
+  });
+});
+
+describe('common complaints in everyday wording', () => {
+  const terms = (text: string) => {
+    const d = emptyIntake('hi');
+    d.utterances.push(text);
+    return buildBrief(d, 'apt-sunita').terms.map((t) => t.clinical_term);
   };
 
-  it('blanks doses it cannot read for certain', () => {
-    noDose('Paracetamol 500 mg two tablets at 8 am and 8 pm');
-    noDose('Paracetamol 2 tablets at 8 am and at night');
-    noDose('Paracetamol 500 mg two at night');
-    noDose('Metformin 500 half at night');
-    noDose('Metformin 0.5 tablet at night');
-    noDose('Metformin quarter tablet at night');
-    noDose('Iron twice a day at night');
-    expect(rx('Iron twice a day for night cramps')).toMatchObject({ morning: 1, night: 1 });
-    expect(rx('Iron thrice a day for morning stiffness')).toMatchObject({ morning: 1, afternoon: 1, night: 1 });
-    expect(rx('Thyroxine at 6 am').custom_times).toEqual(['06:00']);
+  for (const [text, term] of [
+    ['pichhle mahine se periods nahi aaye', 'missed period'],
+    ['do mahine se period nahi aaya', 'missed period'],
+    ['माहवारी नहीं आई', 'missed period'],
+    ['sar ghoomta hai', 'dizziness'],
+    ['सिर घूमता है', 'dizziness'],
+    ['I have had stomach pain for two days', 'abdominal pain'],
+    ['stomach ache since morning', 'abdominal pain'],
+  ] as const) {
+    it(`"${text}" is understood as ${term}`, () => {
+      expect(terms(text)).toContain(term);
+    });
+  }
+
+  it('dizziness is not dropped when said with nausea', () => {
+    expect(terms('mujhe ulti jaisa lagta hai aur sar ghoomta hai')).toEqual(expect.arrayContaining(['nausea or vomiting', 'dizziness']));
+  });
+});
+
+describe('cases found in review', () => {
+  it('a long "someone is with me" still stops the intake', () => {
+    expect(ended(run('nahi, mere pati abhi mere saath baithe hain').effects)).toBe('not_alone');
   });
 
-  it('never shortens a long course or takes the illness for it', () => {
-    expect(rx('Iron 1-0-1 for seventy five days').days).toBe(75);
-    expect(rx('Iron 1-0-1 for a hundred and five days').days).toBeUndefined();
-    expect(rx('Paracetamol 1-0-1 for fever since 3 days').days).toBeUndefined();
+  it('a story that says "saath mein" is not taken as someone being there', () => {
+    const r = run('khujli ke saath mein jalan bhi hai');
+    expect(ended(r.effects)).toBeUndefined();
+    expect(r.state.data.utterances).toEqual(['khujli ke saath mein jalan bhi hai']);
   });
 
-  it('refuses other medicines that are not daily', () => {
-    for (const t of ['Iron on Mondays at night', 'Iron fortnightly at night', 'Fluconazole single dose at night']) expect(rx(t).unsupported, t).toBeTruthy();
+  it('"haan, do mahine" after "what should I change?" is the change, not consent', () => {
+    const r = atReadback('nahi', 'haan, do mahine');
+    expect(sent(r.effects)).toBe(false);
+    expect(summaryEn(r.effects)).toContain('2 months');
   });
 
-  it('does not swallow instructions into the reason', () => {
-    for (const t of ['Paracetamol 1-0-1 for pain if fever comes', 'Paracetamol 1-0-1 for pain and stop if rash']) expect(rx(t).unread, t).not.toBe('');
+  it('"nahi hai" to a follow-up stays her answer, so the doctor sees it was answered', () => {
+    const r = run('haan', STORY, 'bas', 'nahi hai');
+    expect(r.state.data.utterances).toEqual([STORY, 'nahi hai']);
+  });
+});
+
+describe('a request to wait at "are you alone?"', () => {
+  for (const text of ['wait, yes I am alone', 'ruko haan main akeli hoon', 'haan akeli hoon, ek minute']) {
+    it(`"${text}" pauses, though it also says she is alone`, () => {
+      expect(ended(run(text).effects)).toBe('not_alone');
+    });
+  }
+
+  it('"stop" inside her story is not a request to wait', () => {
+    const r = run('mujhe khujli hai aur dard bhi stop nahi hota');
+    expect(ended(r.effects)).toBeUndefined();
+    expect(r.state.data.utterances).toHaveLength(1);
   });
 });

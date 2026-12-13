@@ -130,7 +130,7 @@ describe('the conversation with AI on', () => {
     return { state: s, effects };
   };
   const heard = (text: string): Event => ({ type: 'utterance', text });
-  const start = (ai: boolean) => run(initialState('hi', 'a', ai), [{ type: 'tap' }, { type: 'status', status: { status: 'none' } }, heard('haan'), heard(SAID), heard('bas'), heard('bas'), heard('bas')]);
+  const start = (ai: boolean) => run(initialState('hi', 'a', ai), [{ type: 'tap' }, { type: 'status', status: { status: 'none' } }, heard('haan'), heard(SAID), heard('bas'), { type: 'understood', result: null }, heard('bas'), heard('bas')]);
   const says = (effects: Effect[]) => effects.flatMap((e) => (e.type === 'say' ? [e.key] : []));
 
   it('asks the model before the read-back, then reads the answer', () => {

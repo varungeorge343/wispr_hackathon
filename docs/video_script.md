@@ -1,8 +1,5 @@
 # Demo video script (target 2:50, hard limit 3:00)
 
-**The current video is made automatically** (`../shanthamai-demo-investor.mp4`, about 3:25, a six-step cut for showing the workflow) by a local-only recorder (`testing/video/record.mjs`, gitignored, so it is not in the repo): it drives the patient, doctor and pharmacist screens, voices the narrator, patient and app with ElevenLabs (`ELEVENLABS_API_KEY` in `.env`), and cuts the dead waiting. To redo it: `npm run build`, `PORT=3111 npm start`, then `node record.mjs` in that folder. The hand-recorded script below is kept for reference; it still shows the old tabs and Demo panel (now `/demo`).
-
-
 Order: problem, patient flow, doctor view, privacy and deletion. Must show: **Hindi mixed with English, read back entirely in Hindi**, the app waiting through a pause, the one follow-up skipping what she already said, a privacy pause, a spoken correction, and End consultation deleting the brief.
 
 **Setup before recording**

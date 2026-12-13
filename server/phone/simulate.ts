@@ -68,7 +68,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   const text = line.trim();
   if (!text) return;
   if (/^[0-9*#]$/.test(text)) return send({ event: 'dtmf', dtmf: { digit: text } });
-  const r = await speech.speak({ text, lang: detectLanguage(text, 'hi') }, process.env, { codec: 'linear16', rate: RATE });
+  const r = await speech.speak({ text, lang: detectLanguage(text, 'hi') }, process.env, undefined, { codec: 'linear16', rate: RATE });
   if (r.audio) outgoing = Buffer.concat([outgoing, stripWav(r.audio)]);
   else console.log('Could not make her voice: check SARVAM_API_KEY');
 });
