@@ -3,7 +3,7 @@ import type { BriefInput } from '../shared/types';
 import { type Group, extract, isNo, isYes, normalise } from './extract';
 import { buildFollowUp } from './invitation';
 import { type Effect, type MachineState, type Event, initialState, step } from './machine';
-import { applyEdit, buildBrief, coverageOf, emptyIntake } from './summary';
+import { applyEdit, buildBrief, coverageOf, emptyIntake, mergeAddition } from './summary';
 
 const SUNITA = 'teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai';
 const SUNITA_DEVANAGARI = 'तीन हफ़्ते से नीचे सफ़ेद पानी आ रहा है बहुत खुजली भी है';
@@ -207,9 +207,7 @@ describe('summary and edits', () => {
 
   it('keeps an earlier brief when she adds later', () => {
     const first = buildBrief(intakeOf(SUNITA), 'apt-sunita');
-    const later = emptyIntake('hi', first);
-    later.utterances.push('koi allergy nahi hai');
-    const brief = buildBrief(later, 'apt-sunita');
+    const brief = mergeAddition(first, buildBrief(intakeOf('koi allergy nahi hai'), 'apt-sunita'));
     expect(brief.summary_patient.startsWith(first.summary_patient)).toBe(true);
     expect(status(brief, 'C2')).toBe('covered');
     expect(status(brief, 'B9')).toBe('covered');
@@ -395,14 +393,13 @@ describe('machine', () => {
   });
 
   it('withdraws or adds later before unlock (scenario H)', () => {
-    const prior = buildBrief(intakeOf(SUNITA), 'a');
-    const base = run(initialState('hi', 'a'), [{ type: 'tap' }, { type: 'status', status: { status: 'locked', brief: prior } }]);
+    const base = run(initialState('hi', 'a'), [{ type: 'tap' }, { type: 'status', status: { status: 'locked' } }]);
     expect(says(base.effects)).toEqual(['post_menu']);
     const w = run(base.state, [heard('wapas lo'), { type: 'withdrawn', ok: true }]);
     expect(w.effects.some((e) => e.type === 'withdraw')).toBe(true);
     expect(says(w.effects)).toEqual(['withdrawn']);
     const add = step(base.state, heard('kuch aur batana hai'));
-    expect(says(add.effects)).toEqual(['followup']);
+    expect(says(add.effects)).toEqual(['regather']);
     const locked = run(initialState('hi', 'a'), [{ type: 'tap' }, { type: 'status', status: { status: 'unlocked' } }]);
     expect(says(locked.effects)).toEqual(['locked_out']);
   });

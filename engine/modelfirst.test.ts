@@ -32,6 +32,15 @@ describe('English mixed into Hindi, written in English letters', () => {
     expect(b.summary_en).toContain('Hot water bag (AI)');
   });
 
+  it('makes a clause the model returns fit before “की तकलीफ़”', () => {
+    for (const [say, read] of [['नींद नहीं आ रही', 'नींद न आने'], ['सो नहीं पा रही हूँ', 'सो न पाने'], ['आप सो नहीं पा रही', 'सो न पाने']]) {
+      const ai = cleanAiResult({ symptoms: [symptom('insomnia', 'I cannot sleep', say)] }, SAID, 'hi');
+      const b = buildBrief({ ...emptyIntake('hi'), utterances: SAID, ai }, 'a');
+      expect(b.summary_patient, say).toContain(`${read} की तकलीफ़`);
+      expect(b.summary_patient, say).not.toContain(`आप ${read}`);
+    }
+  });
+
   it('takes the model’s sentence only in her language, and never one that adds a "not"', () => {
     for (const say of ['You used a hot bag', 'आपने कोई इलाज नहीं लिया']) {
       const r = cleanAiResult(record(answer('C7', 'Hot water bag', 'I applied a hot water bag', say)), SAID, 'hi');

@@ -15,10 +15,16 @@ Dockerfile, docker-compose.yml, .dockerignore, .env.example      A
 .gitignore, .gitattributes, CLAUDE.md, AGENTS.md                 A
 engine/**                                     A
 web/src/patient/**                            A
-web/index.html, web/src/main.tsx, App.tsx     frozen after setup
+web/index.html, web/src/main.tsx              frozen after setup
+web/src/App.tsx                                only to add a view
+web/src/care/**                                A
+web/src/pharmacist/**                          B
 web/src/doctor/**                             B
 web/src/demo/**                               B
-server/index.ts                               frozen after setup
+server/index.ts                               only to mount a router or the phone socket
+server/routes/care.ts                         A
+server/routes/pharmacy.ts                     B
+server/phone/**                               A
 server/store.ts                               B
 server/routes/intake.ts, doctor.ts, demo.ts   B
 README.md, docs/**, PRODUCT.md, DESIGN.md     B

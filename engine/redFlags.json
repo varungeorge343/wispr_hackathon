@@ -6,9 +6,9 @@
   { "id": "bleeding_dizzy", "reason_en": "dizziness with bleeding",
     "all_of": [["khoon", "bleeding", "खून", "রক্ত", "ரத்தம்", "रक्त"], ["chakkar", "chakar", "dizzy", "चक्कर", "মাথা ঘোরা", "தலைசுற்றல்", "चक्कर येणे"]] },
   { "id": "pregnancy_pain", "reason_en": "pain during pregnancy",
-    "all_of": [["garbh", "pet se", "ummeed se", "pregnant", "गर्भ", "पेट से", "उम्मीद से"], ["dard", "pain", "दर्द"]] },
+    "all_of": [["garbh", "pet se hoon", "pet se hu", "pet se hai", "ummeed se", "pregnant", "गर्भ", "पेट से हूं", "पेट से हूँ", "पेट से है", "उम्मीद से"], ["dard", "pain", "दर्द"]] },
   { "id": "pregnancy_bleeding", "reason_en": "bleeding during pregnancy",
-    "all_of": [["garbh", "pet se", "ummeed se", "pregnant", "गर्भ", "पेट से", "उम्मीद से"], ["khoon", "bleeding", "खून"]] },
+    "all_of": [["garbh", "pet se hoon", "pet se hu", "pet se hai", "ummeed se", "pregnant", "गर्भ", "पेट से हूं", "पेट से हूँ", "पेट से है", "उम्मीद से"], ["khoon", "bleeding", "खून"]] },
   { "id": "high_fever", "reason_en": "high fever",
     "all_of": [["tez bukhar", "tej bukhar", "bahut bukhar", "high fever", "तेज़ बुखार", "तेज बुखार", "बहुत बुखार"]] }
 ]

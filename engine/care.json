@@ -1,0 +1,69 @@
+{
+  "_note": "Fixed wording for medicines, so dose, food and reason are never machine-translated. Hindi, Tamil, Bengali and Marathi are prototype translations, not yet checked by native speakers or a clinician. Purposes are matched in this order: the narrower one comes first.",
+  "names": { "hi": "हिन्दी", "ta": "தமிழ்", "bn": "বাংলা", "mr": "मराठी", "en": "English" },
+  "slots": {
+    "morning": { "hi": "सुबह", "ta": "காலை", "bn": "সকাল", "mr": "सकाळी", "en": "Morning" },
+    "afternoon": { "hi": "दोपहर", "ta": "மதியம்", "bn": "দুপুর", "mr": "दुपारी", "en": "Afternoon" },
+    "night": { "hi": "रात", "ta": "இரவு", "bn": "রাত", "mr": "रात्री", "en": "Night" }
+  },
+  "food": {
+    "before": { "hi": "खाने से पहले", "ta": "சாப்பாட்டுக்கு முன்", "bn": "খাবার আগে", "mr": "जेवणाआधी", "en": "Before food" },
+    "after": { "hi": "खाना खाने के बाद", "ta": "சாப்பாட்டுக்குப் பின்", "bn": "খাবার পরে", "mr": "जेवणानंतर", "en": "After food" },
+    "with": { "hi": "खाने के साथ", "ta": "சாப்பாட்டுடன்", "bn": "খাবারের সঙ্গে", "mr": "जेवणासोबत", "en": "With food" },
+    "any": { "hi": "कभी भी, खाने से पहले या बाद", "ta": "சாப்பாட்டுக்கு முன்போ பின்போ", "bn": "খাবার আগে বা পরে", "mr": "जेवणाआधी किंवा नंतर", "en": "Before or after food" }
+  },
+  "units": {
+    "strip": { "hi": "पत्ता", "ta": "அட்டை", "bn": "পাতা", "mr": "पट्टी", "en": "strip" },
+    "packet": { "hi": "पैकेट", "ta": "பாக்கெட்", "bn": "প্যাকেট", "mr": "पाकीट", "en": "packet" },
+    "bottle": { "hi": "शीशी", "ta": "பாட்டில்", "bn": "বোতল", "mr": "बाटली", "en": "bottle" },
+    "tube": { "hi": "ट्यूब", "ta": "டியூப்", "bn": "টিউব", "mr": "ट्यूब", "en": "tube" }
+  },
+  "purposes": [
+    { "id": "period_pain", "keywords": ["period pain", "menstrual pain", "period cramps", "cramps"], "text": { "hi": "माहवारी के दर्द के लिए", "ta": "மாதவிடாய் வலிக்கு", "bn": "মাসিকের ব্যথার জন্য", "mr": "पाळीच्या दुखण्यासाठी", "en": "For period pain" } },
+    { "id": "bleeding", "keywords": ["bleeding", "heavy period"], "text": { "hi": "ज़्यादा खून आना रोकने के लिए", "ta": "அதிக ரத்தப்போக்கை நிறுத்த", "bn": "বেশি রক্ত পড়া কমাতে", "mr": "जास्त रक्त जाणे थांबवण्यासाठी", "en": "To reduce heavy bleeding" } },
+    { "id": "urine_infection", "keywords": ["urine infection", "urinary", "uti", "burning urine", "burning while passing urine"], "text": { "hi": "पेशाब की जलन और इन्फेक्शन के लिए", "ta": "சிறுநீர் எரிச்சல் மற்றும் தொற்றுக்கு", "bn": "প্রস্রাবের জ্বালা আর সংক্রমণের জন্য", "mr": "लघवीतील जळजळ आणि संसर्गासाठी", "en": "For burning urine and infection" } },
+    { "id": "fungal", "keywords": ["fungal", "fungus", "yeast", "itching", "itch"], "text": { "hi": "खुजली और इन्फेक्शन के लिए", "ta": "அரிப்பு மற்றும் தொற்றுக்கு", "bn": "চুলকানি আর সংক্রমণের জন্য", "mr": "खाज आणि संसर्गासाठी", "en": "For itching and infection" } },
+    { "id": "infection", "keywords": ["infection", "antibiotic", "discharge"], "text": { "hi": "इन्फेक्शन ठीक करने के लिए", "ta": "தொற்றைக் குணப்படுத்த", "bn": "সংক্রমণ সারানোর জন্য", "mr": "संसर्ग बरा करण्यासाठी", "en": "To treat infection" } },
+    { "id": "pain_fever", "keywords": ["pain and fever", "fever and pain", "body pain and fever", "body ache and fever"], "text": { "hi": "बदन दर्द और बुखार के लिए", "ta": "உடல் வலி மற்றும் காய்ச்சலுக்கு", "bn": "গা ব্যথা আর জ্বরের জন্য", "mr": "अंगदुखी आणि तापासाठी", "en": "For body pain and fever" } },
+    { "id": "fever", "keywords": ["fever", "temperature"], "text": { "hi": "बुखार के लिए", "ta": "காய்ச்சலுக்கு", "bn": "জ্বরের জন্য", "mr": "तापासाठी", "en": "For fever" } },
+    { "id": "headache", "keywords": ["headache", "head ache", "migraine"], "text": { "hi": "सिर दर्द के लिए", "ta": "தலைவலிக்கு", "bn": "মাথা ব্যথার জন্য", "mr": "डोकेदुखीसाठी", "en": "For headache" } },
+    { "id": "pain", "keywords": ["pain", "ache", "swelling"], "text": { "hi": "दर्द के लिए", "ta": "வலிக்கு", "bn": "ব্যথার জন্য", "mr": "दुखण्यासाठी", "en": "For pain" } },
+    { "id": "anaemia", "keywords": ["iron", "anaemia", "anemia", "low blood", "haemoglobin", "hemoglobin", "weakness"], "text": { "hi": "खून की कमी और कमज़ोरी के लिए", "ta": "ரத்த சோகை மற்றும் சோர்வுக்கு", "bn": "রক্তাল্পতা আর দুর্বলতার জন্য", "mr": "रक्तक्षय आणि अशक्तपणासाठी", "en": "For low blood and weakness" } },
+    { "id": "calcium", "keywords": ["calcium", "bone", "bones"], "text": { "hi": "हड्डियाँ मज़बूत रखने के लिए", "ta": "எலும்புகள் வலுவாக இருக்க", "bn": "হাড় মজবুত রাখতে", "mr": "हाडे मजबूत ठेवण्यासाठी", "en": "For strong bones" } },
+    { "id": "pregnancy", "keywords": ["pregnancy", "folic"], "text": { "hi": "गर्भ में बच्चे की सेहत के लिए", "ta": "கர்ப்பத்தில் குழந்தையின் நலத்திற்கு", "bn": "গর্ভের শিশুর স্বাস্থ্যের জন্য", "mr": "पोटातील बाळाच्या आरोग्यासाठी", "en": "For a healthy pregnancy" } },
+    { "id": "vitamins", "keywords": ["vitamin", "vitamins", "supplement"], "text": { "hi": "ताकत की विटामिन", "ta": "சத்து வைட்டமின்", "bn": "শক্তির ভিটামিন", "mr": "ताकदीसाठी जीवनसत्त्वे", "en": "Vitamins for strength" } },
+    { "id": "acidity", "keywords": ["acidity", "gas", "heartburn", "gastric", "acid reflux"], "text": { "hi": "गैस और पेट की जलन के लिए", "ta": "வாயு மற்றும் நெஞ்செரிச்சலுக்கு", "bn": "গ্যাস আর বুক জ্বালার জন্য", "mr": "गॅस आणि पित्तासाठी", "en": "For gas and acidity" } },
+    { "id": "nausea", "keywords": ["nausea", "vomiting", "vomit"], "text": { "hi": "उल्टी और जी मिचलाने के लिए", "ta": "வாந்தி மற்றும் குமட்டலுக்கு", "bn": "বমি আর বমি ভাবের জন্য", "mr": "उलटी आणि मळमळीसाठी", "en": "For vomiting and nausea" } },
+    { "id": "loose_motion", "keywords": ["loose motion", "loose motions", "diarrhoea", "diarrhea"], "text": { "hi": "दस्त के लिए", "ta": "வயிற்றுப்போக்குக்கு", "bn": "পাতলা পায়খানার জন্য", "mr": "जुलाबासाठी", "en": "For loose motions" } },
+    { "id": "constipation", "keywords": ["constipation"], "text": { "hi": "कब्ज़ के लिए", "ta": "மலச்சிக்கலுக்கு", "bn": "কোষ্ঠকাঠিন্যের জন্য", "mr": "बद्धकोष्ठतेसाठी", "en": "For constipation" } },
+    { "id": "cough_cold", "keywords": ["cough", "cold", "allergy", "sneezing"], "text": { "hi": "खाँसी, सर्दी और एलर्जी के लिए", "ta": "இருமல், சளி மற்றும் ஒவ்வாமைக்கு", "bn": "কাশি, সর্দি আর অ্যালার্জির জন্য", "mr": "खोकला, सर्दी आणि ॲलर्जीसाठी", "en": "For cough, cold and allergy" } },
+    { "id": "sugar", "keywords": ["diabetes", "sugar"], "text": { "hi": "शुगर के लिए", "ta": "சர்க்கரை நோய்க்கு", "bn": "সুগারের জন্য", "mr": "साखरेच्या आजारासाठी", "en": "For diabetes" } },
+    { "id": "bp", "keywords": ["blood pressure", "hypertension", "bp"], "text": { "hi": "बी.पी. के लिए", "ta": "ரத்த அழுத்தத்திற்கு", "bn": "রক্তচাপের জন্য", "mr": "रक्तदाबासाठी", "en": "For blood pressure" } },
+    { "id": "thyroid", "keywords": ["thyroid"], "text": { "hi": "थायरॉइड के लिए", "ta": "தைராய்டுக்கு", "bn": "থাইরয়েডের জন্য", "mr": "थायरॉईडसाठी", "en": "For thyroid" } }
+  ],
+  "ui": {
+    "title": { "hi": "आपकी देखभाल", "ta": "உங்கள் கவனிப்பு", "bn": "আপনার যত্ন", "mr": "तुमची काळजी", "en": "Your care" },
+    "appointment": { "hi": "आपकी अपॉइंटमेंट", "ta": "உங்கள் சந்திப்பு நேரம்", "bn": "আপনার অ্যাপয়েন্টমেন্ট", "mr": "तुमची भेटीची वेळ", "en": "Your appointment" },
+    "no_appointment": { "hi": "अभी कोई अपॉइंटमेंट नहीं है।", "ta": "இப்போது சந்திப்பு நேரம் இல்லை.", "bn": "এখন কোনো অ্যাপয়েন্টমেন্ট নেই।", "mr": "सध्या कोणतीही भेट ठरलेली नाही.", "en": "No appointment right now." },
+    "add_title": { "hi": "कुछ और बताना है?", "ta": "இன்னும் ஏதாவது சொல்ல வேண்டுமா?", "bn": "আর কিছু বলার আছে?", "mr": "अजून काही सांगायचं आहे?", "en": "Something more to tell?" },
+    "speak": { "hi": "बोलिए", "ta": "பேசுங்கள்", "bn": "বলুন", "mr": "बोला", "en": "Speak" },
+    "listening": { "hi": "सुन रही हूँ…", "ta": "கேட்கிறேன்…", "bn": "শুনছি…", "mr": "ऐकत आहे…", "en": "Listening…" },
+    "or_write": { "hi": "या यहाँ लिखिए", "ta": "அல்லது இங்கே எழுதுங்கள்", "bn": "অথবা এখানে লিখুন", "mr": "किंवा इथे लिहा", "en": "Or write here" },
+    "check": { "hi": "सुनिए", "ta": "சரிபார்க்கவும்", "bn": "শুনে দেখুন", "mr": "तपासा", "en": "Check" },
+    "confirm_add": { "hi": "डॉक्टर को यह भेजूँ?", "ta": "இதை டாக்டருக்கு அனுப்பட்டுமா?", "bn": "এটা ডাক্তারকে পাঠাব?", "mr": "हे डॉक्टरांना पाठवू का?", "en": "Shall I send this to the doctor?" },
+    "send": { "hi": "हाँ, भेजिए", "ta": "ஆம், அனுப்புங்கள்", "bn": "হ্যাঁ, পাঠান", "mr": "हो, पाठवा", "en": "Yes, send" },
+    "discard": { "hi": "नहीं", "ta": "வேண்டாம்", "bn": "না", "mr": "नको", "en": "No" },
+    "added": { "hi": "डॉक्टर को भेज दिया।", "ta": "டாக்டருக்கு அனுப்பப்பட்டது.", "bn": "ডাক্তারকে পাঠানো হয়েছে।", "mr": "डॉक्टरांना पाठवलं.", "en": "Sent to the doctor." },
+    "not_sent": { "hi": "नहीं भेज पाए। डॉक्टर को मिलकर बताइए।", "ta": "அனுப்ப முடியவில்லை. டாக்டரிடம் நேரில் சொல்லுங்கள்.", "bn": "পাঠানো গেল না। ডাক্তারকে সামনে বলুন।", "mr": "पाठवता आलं नाही. डॉक्टरांना भेटून सांगा.", "en": "Could not send. Tell the doctor in person." },
+    "closed": { "hi": "अब जोड़ नहीं सकते। डॉक्टर को मिलकर बताइए।", "ta": "இனி சேர்க்க முடியாது. டாக்டரிடம் நேரில் சொல்லுங்கள்.", "bn": "আর যোগ করা যাবে না। ডাক্তারকে সামনে বলুন।", "mr": "आता भर घालता येणार नाही. डॉक्टरांना भेटून सांगा.", "en": "Additions are closed. Tell the doctor in person." },
+    "no_intake": { "hi": "पहले अपनी परेशानी ‘Patient’ स्क्रीन पर बताइए।", "ta": "முதலில் ‘Patient’ திரையில் உங்கள் பிரச்சனையைச் சொல்லுங்கள்.", "bn": "আগে ‘Patient’ পর্দায় আপনার সমস্যা বলুন।", "mr": "आधी ‘Patient’ स्क्रीनवर तुमची अडचण सांगा.", "en": "First tell your problem under Patient." },
+    "medicines": { "hi": "आपकी दवाइयाँ", "ta": "உங்கள் மருந்துகள்", "bn": "আপনার ওষুধ", "mr": "तुमची औषधं", "en": "Your medicines" },
+    "no_medicines": { "hi": "अभी कोई दवा नहीं लिखी गई है।", "ta": "இன்னும் மருந்து எழுதப்படவில்லை.", "bn": "এখনও কোনো ওষুধ লেখা হয়নি।", "mr": "अजून औषध लिहिलेलं नाही.", "en": "No medicines written yet." },
+    "ask_doctor": { "hi": "यह किस लिए है, डॉक्टर से पूछिए।", "ta": "இது எதற்கு என்று டாக்டரிடம் கேளுங்கள்.", "bn": "এটা কিসের জন্য, ডাক্তারকে জিজ্ঞেস করুন।", "mr": "हे कशासाठी आहे, डॉक्टरांना विचारा.", "en": "Ask your doctor what this is for." },
+    "days": { "hi": "दिन", "ta": "நாட்கள்", "bn": "দিন", "mr": "दिवस", "en": "days" },
+    "bought": { "hi": "ले लिए", "ta": "வாங்கியது", "bn": "কেনা হয়েছে", "mr": "घेतले", "en": "bought" },
+    "left": { "hi": "अभी लेने बाकी", "ta": "இன்னும் வாங்க வேண்டியது", "bn": "এখনও কিনতে বাকি", "mr": "अजून घ्यायचे", "en": "still to buy" },
+    "listen": { "hi": "सुनिए", "ta": "கேளுங்கள்", "bn": "শুনুন", "mr": "ऐका", "en": "Listen" },
+    "no_voice": { "hi": "इस फ़ोन में इस भाषा की आवाज़ नहीं है।", "ta": "இந்தக் கருவியில் தமிழ் குரல் இல்லை.", "bn": "এই যন্ত্রে এই ভাষার কণ্ঠ নেই।", "mr": "या फोनमध्ये या भाषेचा आवाज नाही.", "en": "This device has no voice for this language." }
+  }
+}

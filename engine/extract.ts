@@ -178,6 +178,19 @@ function negatedAfter(text: string, end: number): boolean {
   return false;
 }
 
+/** Is there a use of one of the phrases that she does not deny? "khoon nahi ruk raha" denies nothing. */
+function affirmed(text: string, phrases: readonly string[], prefix = true): boolean {
+  return phrases.some((p) =>
+    positions(text, p, prefix).some((i) => {
+      const space = text.indexOf(' ', i + n(p).length);
+      const end = space < 0 ? text.length : space;
+      if (negatedBefore(text, i)) return false;
+      const goesOn = text.slice(end).trim().split(' ').slice(0, 4).some((w) => [n('ruk'), n('band'), n('रुक'), n('बंद')].some((s) => w.startsWith(s)));
+      return goesOn || !negatedAfter(text, end);
+    }),
+  );
+}
+
 // ---------- clauses and declines ----------
 
 export interface Clause {
@@ -285,6 +298,14 @@ const WHOLE_RE = new RegExp(
     .join('|')}) (?:${[n('bhar'), n('भर')].map(escape).join('|')}) (?:${[n('se'), n('से')].map(escape).join('|')})(?= |$)`,
 );
 
+/** "meri umar 28 saal", "bachcha 2 saal ka hai": an age, not how long she has been ill. */
+function isAge(before: string, after: string): boolean {
+  const lead = before.trim().split(' ').slice(-3);
+  if (lead.some((w) => ['umar', 'umr', 'age', 'bacha', 'bachcha', 'beta', 'beti', 'उम्र', 'बच्चा', 'बेटा', 'बेटी'].map(n).includes(w))) return true;
+  const [next, then] = after.trim().split(' ');
+  return next === n('old') || ([n('ka'), n('ki'), n('का'), n('की')].includes(next) && (!then || [n('hai'), n('hun'), n('hoon'), n('hu'), n('है'), n('हूं'), n('हूँ')].includes(then)));
+}
+
 function findDuration(clause: string): { duration?: Duration; rest: string } {
   let rest = clause;
   let found: Duration | undefined;
@@ -293,6 +314,7 @@ function findDuration(clause: string): { duration?: Duration; rest: string } {
     const end = m.index + m[0].length;
     rest = blank(rest, start, end - start);
     if (negatedAfter(clause, end)) continue;
+    if (UNIT_MAP.get(m[2]) === 'year' && isAge(clause.slice(0, start), clause.slice(end))) continue;
     const num = NUM_MAP.get(m[1]) ?? m[1];
     const unit = UNIT_MAP.get(m[2]);
     if (unit) found = { n: num, unit };
@@ -529,23 +551,23 @@ export function extract(text: string, known: readonly string[] = []): Extraction
     const c = clause.norm;
     if (hasSymptom || hasAny(c, ['takleef', 'pareshani', 'तकलीफ', 'परेशानी'])) {
       if (!hasAny(c, SEVERITY_BLOCK)) {
-        for (const [level, words] of SEVERITY) if (hasWord(rest, words)) out.severity = level;
+        for (const [level, words] of SEVERITY) if (affirmed(rest, words, false)) out.severity = level;
       }
     }
     for (const [id, rules] of Object.entries(RULES)) {
-      const rule = rules.find((r) => hasAny(c, r.phrases));
+      const rule = rules.find((r) => affirmed(c, r.phrases));
       if (rule) out.slots[id] = { status: 'covered', answer_en: rule.answer_en, sentence_en: rule.sentence_en, say: rule.say, sayLang: 'hi' };
     }
     const discharge = modules.has('discharge');
     if (discharge && hasAny(c, DISCHARGE_CONTEXT)) {
-      const colour = COLOURS.find((col) => hasWord(rest, col.phrases));
+      const colour = COLOURS.find((col) => affirmed(rest, col.phrases, false));
       if (colour) {
         out.slots.D1 = { status: 'covered', answer_en: colour.en, sentence_en: `Discharge is ${colour.en.toLowerCase()}.`, say: `पानी ${colour.hi} है`, sayLang: 'hi' };
       }
       const amount = AMOUNT.find((a) => hasAny(c, a.phrases));
       if (amount) out.slots.D3 = { status: 'covered', answer_en: amount.en, sentence_en: `Amount: ${amount.en.toLowerCase()}.`, say: amount.hi, sayLang: 'hi' };
     }
-    const ill = ILLNESSES.filter(([words]) => hasWord(c, words));
+    const ill = ILLNESSES.filter(([words]) => affirmed(c, words, false));
     if (ill.length && !out.slots.B7) {
       out.slots.B7 = {
         status: 'covered',
@@ -563,7 +585,7 @@ export function extract(text: string, known: readonly string[] = []): Extraction
 
   const whole = normalise(text);
   for (const flag of FLAGS) {
-    if (flag.all_of.every((group) => hasAny(whole, group))) out.flags.push(flag.id);
+    if (flag.all_of.every((group) => affirmed(whole, group))) out.flags.push(flag.id);
   }
   out.modules = [...modules].filter((m) => !known.includes(m));
   return out;
@@ -576,9 +598,10 @@ export function flagReason(id: string): string {
 // ---------- intent helpers used by the machine ----------
 
 const YES = ['haan', 'han', 'ha', 'haa', 'ji', 'ji haan', 'haanji', 'hanji', 'yes', 'yeah', 'yep', 'send it', 'go ahead', 'ok', 'okay', 'theek hai', 'thik hai', 'bilkul', 'bhej do', 'bhej dijiye', 'akeli hoon', 'akeli hu', 'sahi hai',
+  'bhej dein', 'bhej den', 'doctor ko bhej', 'भेज दें', 'भेज दीजिये', 'भेज देना', 'डॉक्टर को भेज',
   'हाँ', 'हां', 'जी', 'जी हाँ', 'ठीक है', 'बिल्कुल', 'भेज दो', 'भेज दीजिए', 'अकेली हूँ', 'सही है',
-  'ஆமா', 'ஆம்', 'சரி', 'হ্যাঁ', 'হাঁ', 'ঠিক আছে', 'हो', 'होय', 'बरोबर'];
-const NO = ['nahi', 'nahin', 'nai', 'na', 'no', 'mat bhejo', 'नहीं', 'नही', 'ना', 'மாட்டேன்', 'இல்லை', 'না', 'নেই', 'नाही', 'नको'];
+  'ஆமா', 'ஆம்', 'ஆமாம்', 'சரி', 'হ্যাঁ', 'হাঁ', 'ঠিক আছে', 'हो', 'होय', 'बरोबर'];
+const NO = ['nahi', 'nahin', 'nai', 'na', 'no', 'mat bhejo', 'मत भेजो', 'मत भेजिए', 'नहीं', 'नही', 'ना', 'மாட்டேன்', 'இல்லை', 'இல்லே', 'না', 'নেই', 'नाही', 'नको'];
 
 function startsWithAny(norm: string, words: readonly string[]): boolean {
   return words.some((w) => {
@@ -587,10 +610,33 @@ function startsWithAny(norm: string, words: readonly string[]): boolean {
   });
 }
 
+/** "ji nahi" is a no: the polite "ji" says nothing either way. */
+const withoutPoliteness = (norm: string) => norm.replace(new RegExp(`^(?:(?:${n('ji')}|${n('जी')}) )+`), '');
+
 export function isYes(text: string): boolean {
   const t = normalise(text);
-  if (startsWithAny(t, NO)) return false;
+  if (startsWithAny(withoutPoliteness(t), NO)) return false;
   return startsWithAny(t, YES);
+}
+
+// Words that may surround a yes without changing it.
+const AROUND_YES = ['bhej', 'bhejo', 'bhejiye', 'de', 'do', 'dijiye', 'please', 'doctor', 'ko', 'ab', 'hai', 'ji', 'sab', 'bhai', 'didi', 'madam', 'it', 'now', 'send', 'sure',
+  'भेज', 'भेजो', 'भेजिए', 'दे', 'दो', 'दें', 'दीजिए', 'दीजिये', 'देना', 'dein', 'den', 'dena', 'डॉक्टर', 'को', 'अब', 'है', 'जी', 'सब', 'அனுப்புங்கள்', 'அனுப்பலாம்', 'পাঠান', 'পাঠিয়ে', 'দিন', 'পাঠাও', 'पाठवा', 'द्या', 'चालेल', 'आहे', 'आप', 'यही',
+  'aap', 'yahi', 'itna', 'hi', 'kar', 'sakte', 'hain', 'to', 'the', 'that', 'this', 'is', 'correct', 'right'];
+
+/**
+ * A yes that may send her words: nothing but yes words around it. "haan, lekin do mahine se hai" is a
+ * correction, not consent.
+ */
+export function isConsent(text: string): boolean {
+  // "bhej dijiye na" asks, it does not refuse.
+  const said = text.replace(/(dijiye|do|दीजिए|दो)\s+(na|ना)\s*[.!।]?\s*$/i, '$1');
+  if (!isYes(said) || hasNegation(said)) return false;
+  let rest = ` ${normalise(said)} `;
+  for (const p of [...YES, ...AROUND_YES].map(n).sort((a, b) => b.length - a.length)) {
+    while (rest.includes(` ${p} `)) rest = rest.replace(` ${p} `, ' ');
+  }
+  return !rest.trim();
 }
 
 /** True when a negating word appears anywhere in what was said. */
@@ -599,7 +645,7 @@ export function hasNegation(text: string): boolean {
 }
 
 export function isNo(text: string): boolean {
-  return startsWithAny(normalise(text), NO);
+  return startsWithAny(withoutPoliteness(normalise(text)), NO);
 }
 
 export function wordCount(text: string): number {

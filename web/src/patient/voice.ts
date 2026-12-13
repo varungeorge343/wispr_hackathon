@@ -205,7 +205,8 @@ export class VoiceIO {
     if (!('speechSynthesis' in window)) return wait(Math.min(4000, 400 + text.length * 40));
     const code = LANG_CODES[lang];
     const voice = pickVoice(code);
-    const parts = text.split(/(?<=[।.?!])\s+/).filter((p) => p.trim());
+    // "डॉ." is a short form, not the end of a sentence.
+    const parts = text.split(/(?<=[।.?!])(?<!डॉ\.|डा\.|Dr\.)\s+/).filter((p) => p.trim());
     this.speaking = true;
     return new Promise<void>((resolve) => {
       let i = 0;
@@ -315,11 +316,11 @@ export class VoiceIO {
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           this.listening = false;
           this.monitoring = false;
-          this.events.onMicProblem('Speech recognition was blocked. Use the typed input.');
+          this.events.onMicProblem('Speech recognition was blocked. Allow the microphone for this site.');
         } else if (e.error === 'network') {
-          this.events.onMicProblem('Speech recognition needs internet. Use the typed input.');
+          this.events.onMicProblem('Speech recognition needs the internet.');
         } else if (e.error === 'language-not-supported') {
-          this.events.onMicProblem(`This browser cannot recognise ${this.lang}. Use the typed input.`);
+          this.events.onMicProblem(`This browser cannot recognise ${this.lang}. Try Chrome.`);
         }
       };
       this.rec.onend = () => {

@@ -27,8 +27,6 @@ export interface IntakeData {
   utterances: string[];
   removedItems: string[];
   removedTerms: string[];
-  /** The brief already sent, when she adds something later (scenario H). */
-  prior?: BriefInput;
   /** Which follow-up topics each answer was given to (index into utterances). */
   answers?: { index: number; itemIds: string[] }[];
   /** What the model understood, when a key is set. null: asked and failed. undefined: not asked yet. */
@@ -40,8 +38,10 @@ function usableAi(data: IntakeData): AiResult | undefined {
   return data.ai && !data.removedItems.length && !data.removedTerms.length ? data.ai : undefined;
 }
 
-export function emptyIntake(lang: Lang, prior?: BriefInput): IntakeData {
-  return { lang, utterances: [], removedItems: [], removedTerms: [], prior };
+export const UNREAD_EN = 'Her description was not understood by the phrase list: ask her what brings her in.';
+
+export function emptyIntake(lang: Lang): IntakeData {
+  return { lang, utterances: [], removedItems: [], removedTerms: [] };
 }
 
 /** One complaint in the single record: what the phrase list and the model each know about it. */
@@ -286,16 +286,12 @@ export function applicableIds(d: Derived): string[] {
 export function coverageOf(data: IntakeData, d: Derived = derive(data)): CoverageItem[] {
   const ids = new Set(applicableIds(d));
   for (const id of data.removedItems) ids.add(id);
-  for (const c of data.prior?.coverage ?? []) ids.add(c.item_id);
-  const priorById = new Map((data.prior?.coverage ?? []).map((c) => [c.item_id, c]));
   return [...ids]
     .map((id) => BANK_BY_ID.get(id))
     .filter((item) => item !== undefined)
     .sort((a, b) => a.order - b.order)
     .map((item): CoverageItem => {
-      const prior = priorById.get(item.id);
       if (data.removedItems.includes(item.id)) return { item_id: item.id, label_en: item.label_en, status: 'removed', answer: '' };
-      if (prior && prior.status !== 'not_asked') return { ...prior, label_en: item.label_en };
       const slot = d.slots[item.id];
       if (!slot) return { item_id: item.id, label_en: item.label_en, status: 'not_asked', answer: '' };
       return { item_id: item.id, label_en: item.label_en, status: slot.status, answer: slot.status === 'covered' ? slot.answer_en : '' };
@@ -347,6 +343,18 @@ function orderedSlots(data: IntakeData, d: Derived): [string, Slot][] {
     .map((c) => [c.item_id, d.slots[c.item_id]]);
 }
 
+/**
+ * A model's Hindi name, made to fit before "की तकलीफ़". It is sometimes a whole clause:
+ * "नींद न आना" and "नींद नहीं आ रही" become "नींद न आने", "सो नहीं पा रही हूँ" becomes "सो न पाने".
+ */
+const beforeKi = (said: string) =>
+  said
+    .replace(/^(आप|मैं)\s+/, '')
+    .replace(/\s+(हूँ|हूं|है|हैं)$/, '')
+    .replace(/नहीं (\S+) (रही|रहा|रहे)$/, 'न $1ने')
+    .replace(/(\S+) (रही|रहा|रहे)$/, '$1ने')
+    .replace(/ना$/, 'ने');
+
 export function patientSummary(data: IntakeData, d: Derived = derive(data)): string {
   const lang = data.lang;
   // "Safed paani" names the complaint whatever the colour, but reading it back beside "it is yellow" sounds wrong.
@@ -383,8 +391,7 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
   const parts: string[] = [];
   const dur = d.duration && !per.time ? durationSay(d.duration, lang) : '';
   if (listed.length) {
-    // Before "की तकलीफ़" a Hindi word ending in ना takes ने: "नींद न आना" becomes "नींद न आने".
-    const inLead = (x: (typeof listed)[number]) => (lang === 'hi' && !x.entry ? x.said.replace(/ना$/, 'ने') : x.said);
+    const inLead = (x: (typeof listed)[number]) => (lang === 'hi' && !x.entry ? beforeKi(x.said) : x.said);
     parts.push(tpl.lead.replace('{duration}', dur).replace('{symptoms}', joinList(listed.map((x) => `${timeOf(x)}${inLead(x)}`), and)));
   } else if (unnamed.length) {
     if (dur) parts.push(tpl.lead_no_symptoms.replace('{duration}', dur));
@@ -425,7 +432,6 @@ export function patientSummary(data: IntakeData, d: Derived = derive(data)): str
   const fresh = parts.map((p) => p.trim().replace(/[।.]$/, '')).filter(Boolean);
   const stop = lang === 'hi' || lang === 'mr' ? '।' : lang === 'bn' ? '।' : '.';
   const text = fresh.length ? fresh.join(`${stop} `) + stop : '';
-  if (data.prior) return [data.prior.summary_patient, text].filter(Boolean).join(' ');
   return text;
 }
 
@@ -447,7 +453,7 @@ export function englishSummary(data: IntakeData, d: Derived = derive(data)): str
     const lead = `${joinList(each, 'and')}${severity}`;
     sentences.push(d.duration && !per.time ? `For ${durationEn(d.duration)}: ${lead}.` : `${upperFirst(lead)}.`);
   } else if (d.slots.C1?.sayLang === 'any') {
-    sentences.push('Her description was not understood by the phrase list: ask her what brings her in.');
+    sentences.push(UNREAD_EN);
     if (d.duration) sentences.push(`For ${durationEn(d.duration)}.`);
   } else if (d.duration) {
     sentences.push(`For ${durationEn(d.duration)}.`);
@@ -458,7 +464,6 @@ export function englishSummary(data: IntakeData, d: Derived = derive(data)): str
     if (slot.sentence_en && !sentences.includes(slot.sentence_en)) sentences.push(slot.sentence_en);
   }
   const text = sentences.join(' ');
-  if (data.prior) return [data.prior.summary_en, text ? `Added later: ${text}` : ''].filter(Boolean).join(' ');
   return text;
 }
 
@@ -468,7 +473,6 @@ export function termsOf(data: IntakeData, d: Derived = derive(data)): Term[] {
     // The model reads between the lines, so the doctor always confirms its terms.
     if (!entry && model) out.push({ her_phrase: model.her_phrase, clinical_term: model.clinical_term, confidence: 'Low', source: 'model' });
   }
-  for (const t of data.prior?.terms ?? []) if (!out.some((o) => o.her_phrase === t.her_phrase)) out.unshift(t);
   return out;
 }
 
@@ -497,16 +501,45 @@ export function buildBrief(data: IntakeData, appointmentId: string): BriefInput 
   const reason = urgentReason(d);
   const brief: BriefInput = {
     appointment_id: appointmentId,
-    language_spoken: data.prior?.language_spoken ?? languageSpoken(data),
+    language_spoken: languageSpoken(data),
     summary_patient: patientSummary(data, d),
     summary_en: englishSummary(data, d),
     terms: termsOf(data, d),
     coverage: coverageOf(data, d),
-    urgent_flag: Boolean(reason) || Boolean(data.prior?.urgent_flag),
+    urgent_flag: Boolean(reason),
   };
-  const r = reason ?? data.prior?.urgent_reason;
-  if (r) brief.urgent_reason = r;
+  if (reason) brief.urgent_reason = reason;
   return brief;
+}
+
+/**
+ * A later addition merged into the brief already sent (scenario H). Earlier answers stand unless she
+ * removed them; new complaints and terms are added.
+ */
+export function mergeAddition(prior: BriefInput, added: BriefInput): BriefInput {
+  // An addition the phrase list could not read reaches the doctor in her own words.
+  const addedText = added.summary_en.startsWith(UNREAD_EN) ? `In her words: “${added.summary_patient}”` : added.summary_en;
+  const before = new Map(prior.coverage.map((c) => [c.item_id, c]));
+  const after = new Map(added.coverage.map((c) => [c.item_id, c]));
+  const order = (id: string) => BANK_BY_ID.get(id)?.order ?? 999;
+  const coverage = [...new Set([...before.keys(), ...after.keys()])]
+    .sort((a, b) => order(a) - order(b))
+    .map((id) => {
+      const old = before.get(id);
+      const now = after.get(id);
+      const unsaid = old && (old.status === 'not_asked' || (now?.status === 'covered' && (old.status === 'did_not_share' || Object.values(NOT_UNDERSTOOD).includes(old.answer))));
+      return now && (!old || unsaid || now.status === 'removed') ? now : old!;
+    });
+  const reason = added.urgent_reason ?? prior.urgent_reason;
+  return {
+    ...prior,
+    summary_patient: [prior.summary_patient, added.summary_patient].filter(Boolean).join(' '),
+    summary_en: [prior.summary_en, addedText ? `Added later: ${addedText}` : ''].filter(Boolean).join(' '),
+    terms: [...prior.terms.filter((p) => !added.terms.some((t) => t.her_phrase === p.her_phrase)), ...added.terms],
+    coverage,
+    urgent_flag: prior.urgent_flag || added.urgent_flag,
+    ...(reason ? { urgent_reason: reason } : {}),
+  };
 }
 
 // ---------- edits at read-back ----------

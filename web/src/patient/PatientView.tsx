@@ -3,12 +3,13 @@ import { type Lang } from '../../../engine/extract';
 import { type Effect, type Event, type MachineState, initialState, step } from '../../../engine/machine';
 import { PATIENT_APPOINTMENT_ID } from '../../../shared/seed';
 import type { AiCapabilities, AiResult, DemoState, IntakeStatus, LocationState } from '../../../shared/types';
+import { SLOW_MS, postJson, request } from './net';
 import { CUE_MS, earcons } from './earcons';
 import './patient.css';
 import { VoiceIO, voiceSupport } from './voice';
 
 // Dev A: the patient screen is a waveform and one button, with no words (v4 2.1).
-// Beside it, outside the "phone", is the demo helper: the example flow to speak.
+// The example flow to speak is in AGENTS.md and docs/video_script.md.
 
 const KOLAM_COLS = 4;
 const KOLAM_ROWS = 5;
@@ -61,24 +62,6 @@ function kolamPath(cols: number, rows: number): [number, number][] {
 
 const LOCATION_LANG: Record<LocationState, Lang> = { UP: 'hi', TN: 'ta', WB: 'bn', MH: 'mr', unknown: 'hi' };
 type Mode = 'idle' | 'speaking' | 'listening' | 'thinking' | 'paused' | 'busy';
-async function postJson(url: string, body: unknown) {
-  return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-}
-
-/** The scripted walkthrough: what the app asks, and what to answer. */
-const FLOW: [string, string][] = [
-  ['Are you alone?', 'haan'],
-  ['What is troubling you?', 'teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai'],
-  ['Done telling it', 'bas'],
-  ['Colour and smell of the discharge?', 'ab paani peela sa ho gaya hai, badboo nahi hai'],
-  ['Done answering', 'bas'],
-  ['Anything more?', 'badh raha hai, ghar ka nuskha kiya'],
-  ['Done answering', 'bas'],
-  ['Summary read back. Shall I send it?', 'nahi'],
-  ['What should I change?', 'do mahine, teen hafte nahi'],
-  ['Corrected summary. Shall I send it?', 'haan'],
-];
-
 export default function PatientView() {
   const machine = useRef<MachineState>(initialState('hi', PATIENT_APPOINTMENT_ID));
   const voice = useRef<VoiceIO | null>(null);
@@ -145,7 +128,7 @@ export default function PatientView() {
   /** Asks the server whether a model key is set. */
   const loadAi = async () => {
     try {
-      const res = await fetch('/api/ai/capabilities');
+      const res = await request('/api/ai/capabilities');
       const caps: AiCapabilities = res.ok ? await res.json() : { mode: 'zero-key' };
       aiRef.current = caps.mode === 'ai';
     } catch {
@@ -192,7 +175,7 @@ export default function PatientView() {
         setModeBoth('busy');
         let result: AiResult | null = null;
         try {
-          const res = await postJson('/api/ai/extract', { utterances: e.utterances, lang: e.lang, known: e.known });
+          const res = await postJson('/api/ai/extract', { utterances: e.utterances, lang: e.lang, known: e.known }, SLOW_MS);
           if (res.ok) result = ((await res.json()) as { result: AiResult }).result;
         } catch {
           /* the rules carry on */
@@ -204,7 +187,7 @@ export default function PatientView() {
         setModeBoth('busy');
         let status: IntakeStatus | null = null;
         try {
-          const res = await fetch(`/api/intake/${PATIENT_APPOINTMENT_ID}`);
+          const res = await request(`/api/intake/${PATIENT_APPOINTMENT_ID}`);
           if (res.ok) status = (await res.json()) as IntakeStatus;
         } catch {
           /* offline: start a new intake */
@@ -212,22 +195,39 @@ export default function PatientView() {
         dispatch({ type: 'status', status });
         break;
       }
-      case 'approve': {
+      case 'book': {
+        setModeBoth('busy');
+        let ok = false;
+        try {
+          const res = await postJson('/api/intake/book', { appointment_id: PATIENT_APPOINTMENT_ID, slot_start: e.slot });
+          // She may already have one; a time that has passed is not a booking.
+          ok = res.ok || (res.status === 409 && ((await res.json()) as { error?: string }).error === 'already booked');
+        } catch {
+          /* reported as not sent */
+        }
+        dispatch({ type: 'booked', ok });
+        break;
+      }
+      case 'approve':
+      case 'add': {
         setModeBoth('busy');
         let ok = false;
         let conflict = false;
+        let closed = false;
         // Held in memory and retried for a short while on a network drop (v4 section 10).
         for (let attempt = 0; attempt < 4 && !ok && !conflict; attempt++) {
           try {
-            const res = await postJson('/api/intake/approve', e.brief);
+            const res = await postJson(`/api/intake/${e.type}`, e.brief);
             ok = res.ok;
             conflict = res.status === 409;
+            // Only "already unlocked" means the doctor can see what was sent before.
+            if (conflict) closed = ((await res.json()) as { error?: string }).error !== 'already unlocked';
             if (!ok && !conflict) break;
           } catch {
             await new Promise((r) => setTimeout(r, 2000));
           }
         }
-        dispatch({ type: 'approved', ok, conflict });
+        dispatch({ type: 'approved', ok, conflict, closed });
         break;
       }
       case 'withdraw': {
@@ -449,31 +449,11 @@ export default function PatientView() {
         </button>
       </div>
 
-      <aside className="aids" aria-label="Demo helper">
-        <h2>Demo helper</h2>
-        {micNote && (
-          <p className="aids__problem" role="alert">
-            {micNote}
-          </p>
-        )}
-        <div className="flow">
-          <h3>Follow this flow</h3>
-          <ol>
-            {FLOW.map(([app, you]) => (
-              <li key={app}>
-                {app}
-                <code>{you}</code>
-              </li>
-            ))}
-          </ol>
-          <p className="aids__hint">
-            Say each line when the app has asked. After an answer, say <code>bas</code> (&ldquo;that&rsquo;s all&rdquo;) or stay quiet for a few seconds.
-          </p>
-          <p className="aids__hint">
-            Any time: <code>dobara</code> repeats, <code>ruko</code> pauses, <code>band&nbsp;karo</code> discards everything. At &ldquo;anything more?&rdquo;, <code>soch leti hoon</code> asks it to wait.
-          </p>
-        </div>
-      </aside>
+      {micNote && (
+        <p className="patient__problem" role="alert">
+          {micNote}
+        </p>
+      )}
     </section>
   );
 }
