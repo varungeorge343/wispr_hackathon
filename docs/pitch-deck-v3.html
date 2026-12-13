@@ -1,0 +1,1779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="ShanthamAI private-health voice intake pitch deck for Indian women and busy OB-GYN OPDs.">
+<title>ShanthamAI: Private-Health Voice Intake</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --navy: #091242;
+  --navy-soft: #14215F;
+  --teal: #2E6E7E;
+  --cyan: #5FD3E0;
+  --emerald: #1F6A4A;
+  --emerald-accent: #3E8E6A;
+  --amber: #8C5006;
+  --rose: #9E2E37;
+  --white: #FFFFFF;
+  --surface: #F7FAFC;
+  --tint-active: #EEF8FA;
+  --tint-emerald: #EDF8F3;
+  --tint-amber: #FDF6EB;
+  --tint-rose: #FDF2F3;
+  --ink: #0B1538;
+  --ink-mid: #334155;
+  --ink-muted: #52637A;
+  --border: #DCE5EF;
+  --border-strong: #B8C7D9;
+  --cyan-border: rgba(95, 211, 224, 0.45);
+  --white-85: rgba(255, 255, 255, 0.9);
+  --white-12: rgba(255, 255, 255, 0.14);
+  --white-28: rgba(255, 255, 255, 0.3);
+  --teal-border: rgba(46, 110, 126, 0.38);
+  --emerald-border: rgba(31, 106, 74, 0.4);
+  --amber-border: rgba(140, 80, 6, 0.4);
+  --rose-border: rgba(158, 46, 55, 0.35);
+  --shadow-card: 0 10px 28px rgba(9, 18, 66, 0.05);
+  --shadow-focus: 0 14px 34px rgba(46, 110, 126, 0.14);
+  --shadow-phone: 0 22px 54px rgba(9, 18, 66, 0.13);
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-kerning: normal;
+  hyphens: manual;
+  -webkit-font-smoothing: antialiased;
+}
+
+.viewport-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  background: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bleed-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--bleed-top-h, 112px);
+  background: var(--navy);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.bleed-bottom {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: var(--bleed-bottom-h, 54px);
+  background: var(--navy);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.stage {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  background: var(--white);
+  transform-origin: center center;
+  z-index: 2;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  height: 112px;
+  background: var(--navy);
+  color: var(--white);
+  padding: 0 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.slide-tag {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--cyan);
+  border: 1.5px solid var(--cyan-border);
+  padding: 7px 16px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.slide-title {
+  font-size: 42px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.15;
+  color: var(--white);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.slide-counter {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--white-85);
+  background: var(--white-12);
+  padding: 8px 18px;
+  border-radius: 999px;
+}
+
+.beat-dots {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.bdot {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--white-28);
+}
+
+.bdot.done {
+  background: var(--emerald-accent);
+}
+
+.bdot.active {
+  background: var(--cyan);
+}
+
+.canvas {
+  position: relative;
+  flex: 1;
+  width: 1920px;
+  height: 914px;
+  background: var(--white);
+  overflow: hidden;
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  padding: 36px 68px 40px;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.slide.active {
+  display: flex;
+}
+
+.slide-grid {
+  display: grid;
+  grid-template-columns: 440px 1fr;
+  gap: 52px;
+  align-items: center;
+}
+
+.slide-grid-compact {
+  display: grid;
+  grid-template-columns: 330px 1fr;
+  gap: 48px;
+  align-items: center;
+}
+
+.rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.rail::before {
+  content: "";
+  position: absolute;
+  left: 40px;
+  top: 44px;
+  bottom: 44px;
+  width: 2px;
+  background: var(--border-strong);
+  z-index: 0;
+}
+
+.rail-step {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 18px;
+  align-items: start;
+  padding: 20px 22px 20px 16px;
+  border-radius: 16px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, opacity 180ms ease;
+}
+
+.rail-step-title-only {
+  align-items: center;
+  padding: 18px 20px 18px 16px;
+}
+
+.rail-step.is-future {
+  opacity: 0.48;
+}
+
+.rail-step.is-done {
+  opacity: 0.88;
+}
+
+.rail-step.is-active {
+  opacity: 1;
+  background: var(--tint-active);
+  border-color: var(--teal-border);
+}
+
+.rail-step:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.rail-step:active {
+  transform: scale(0.99);
+}
+
+.rail-num {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 800;
+  background: var(--white);
+  color: var(--teal);
+  border: 2px solid var(--border-strong);
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.rail-step.is-done .rail-num {
+  background: var(--emerald);
+  color: var(--white);
+  border-color: var(--emerald);
+}
+
+.rail-step.is-active .rail-num {
+  background: var(--navy);
+  color: var(--white);
+  border-color: var(--navy);
+}
+
+.rail-title {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.rail-desc {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--ink-mid);
+  line-height: 1.45;
+  margin-top: 6px;
+  text-wrap: pretty;
+}
+
+.centerpiece {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 26px;
+}
+
+.card {
+  background: var(--white);
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  padding: 28px 32px;
+  box-shadow: var(--shadow-card);
+}
+
+.card-soft {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  padding: 26px 30px;
+}
+
+.card-highlight {
+  background: var(--tint-active);
+  border: 1.5px solid var(--teal-border);
+  border-radius: 18px;
+  padding: 26px 32px;
+}
+
+.card-emerald {
+  background: var(--tint-emerald);
+  border: 1.5px solid var(--emerald-border);
+  border-radius: 18px;
+  padding: 26px 30px;
+}
+
+.row-wrapper {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 700;
+  padding: 7px 16px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.chip-navy {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.chip-teal {
+  background: var(--tint-active);
+  color: var(--teal);
+  border: 1.5px solid var(--teal-border);
+}
+
+.chip-emerald {
+  background: var(--tint-emerald);
+  color: var(--emerald);
+  border: 1.5px solid var(--emerald-border);
+}
+
+.chip-amber {
+  background: var(--tint-amber);
+  color: var(--amber);
+  border: 1.5px solid var(--amber-border);
+}
+
+.chip-rose {
+  background: var(--tint-rose);
+  color: var(--rose);
+  border: 1.5px solid var(--rose-border);
+}
+
+.chip-slate {
+  background: var(--surface);
+  color: var(--ink-mid);
+  border: 1.5px solid var(--border-strong);
+}
+
+.kicker-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  background: var(--navy);
+  color: var(--white);
+  border-radius: 18px;
+  padding: 26px 34px;
+}
+
+.kicker-text {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+
+.kicker-sub {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--cyan);
+}
+
+.beat-el {
+  opacity: 0.24;
+  transform: translateY(6px);
+  transition: opacity 200ms ease, transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.beat-el.is-shown {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.card.beat-el.is-focused,
+.card-soft.beat-el.is-focused,
+.card-highlight.beat-el.is-focused,
+.card-emerald.beat-el.is-focused {
+  border-color: var(--teal);
+  box-shadow: var(--shadow-focus);
+}
+
+.big-readout {
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0;
+  color: var(--navy);
+}
+
+.step-heading {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.22;
+  letter-spacing: 0;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.card-heading {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.stat-val {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--navy);
+}
+
+.body-lg {
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.48;
+  color: var(--ink-mid);
+  text-wrap: pretty;
+}
+
+.body-md {
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.44;
+  color: var(--ink-mid);
+  text-wrap: pretty;
+}
+
+.label-caps {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--teal);
+}
+
+.s1-top {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 24px;
+}
+
+.s1-persona-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1.5px solid var(--border);
+}
+
+.s1-avatar {
+  width: 58px;
+  height: 58px;
+  border-radius: 999px;
+  background: var(--tint-active);
+  border: 2px solid var(--teal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.s1-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 20px;
+}
+
+.s1-fact-col + .s1-fact-col {
+  border-left: 1.5px solid var(--border);
+  padding-left: 24px;
+}
+
+.s1-pressure-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1.5px solid var(--border);
+}
+
+.s1-metric-col {
+  text-align: center;
+}
+
+.s1-metric-col + .s1-metric-col {
+  border-left: 1.5px solid var(--border);
+}
+
+.s1-dialogue {
+  display: grid;
+  grid-template-columns: 1fr 56px 1fr;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.s2-hero-row {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.s2-barriers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.s2-literacy {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 32px;
+  align-items: center;
+}
+
+.s3-quote-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 20px;
+  padding: 30px 36px;
+}
+
+.s3-quote-text {
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.42;
+  color: var(--navy);
+}
+
+.s3-shift-row {
+  display: grid;
+  grid-template-columns: 1fr 76px 1fr;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.s3-pillars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.s4-layout {
+  display: grid;
+  grid-template-columns: 392px 1fr;
+  gap: 38px;
+  align-items: center;
+}
+
+.phone-shell {
+  width: 372px;
+  height: 750px;
+  margin: 0 auto;
+  border-radius: 46px;
+  border: 8px solid var(--navy);
+  background: var(--white);
+  box-shadow: var(--shadow-phone);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26px 28px 34px;
+  position: relative;
+}
+
+.phone-notch {
+  width: 116px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--navy);
+}
+
+.phone-status {
+  text-align: center;
+  width: 100%;
+}
+
+.phone-orb-wrap {
+  position: relative;
+  width: 228px;
+  height: 228px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.phone-caption-area {
+  width: 100%;
+  min-height: 156px;
+  border-top: 1.5px solid var(--border);
+  padding-top: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.s4-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.s4-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.s5-brief-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.s5-top-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1.5px solid var(--border);
+}
+
+.s5-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  margin-top: 20px;
+}
+
+.s5-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.s5-row:last-child {
+  border-bottom: none;
+}
+
+.s5-lifecycle {
+  display: grid;
+  grid-template-columns: 1fr 34px 1fr 34px 1fr 34px 1fr;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  padding: 20px 24px;
+}
+
+.s5-stage {
+  text-align: center;
+  padding: 8px 4px;
+}
+
+.s6-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  padding: 30px 34px;
+  background: var(--white);
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+}
+
+.s6-kpi-col + .s6-kpi-col {
+  border-left: 1.5px solid var(--border);
+  padding-left: 28px;
+}
+
+.s6-mid-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.s6-trust-line {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.25fr;
+  align-items: center;
+  text-align: center;
+  padding: 20px 28px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.s6-trust-seg + .s6-trust-seg {
+  border-left: 1.5px solid var(--border-strong);
+}
+
+.s7-wrap {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 34px;
+  max-width: 1740px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.s7-compare {
+  display: grid;
+  grid-template-columns: 1fr 84px 1fr;
+  align-items: stretch;
+  gap: 20px;
+}
+
+.s7-hero {
+  text-align: center;
+  padding: 38px 48px;
+  border-radius: 22px;
+  background: var(--navy);
+  color: var(--white);
+}
+
+.s7-hero-line {
+  font-size: 52px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.15;
+  color: var(--white);
+}
+
+.s7-sub-line {
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--cyan);
+  margin-top: 14px;
+}
+
+.s7-ask-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.footer {
+  height: 54px;
+  background: var(--navy);
+  padding: 0 68px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-shrink: 0;
+}
+
+.footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+body.instant-mode *,
+body.instant-mode *::before,
+body.instant-mode *::after {
+  transition: none !important;
+  animation: none !important;
+}
+</style>
+</head>
+<body>
+<div class="viewport-shell">
+  <div class="bleed-top" id="bleedTop"></div>
+  <div class="bleed-bottom" id="bleedBottom"></div>
+
+  <div class="stage" id="stage">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="slide-tag" id="topTag">01 · THE SILENCE</span>
+        <h1 class="slide-title" id="topTitle">Meet Sunita</h1>
+      </div>
+      <div class="topbar-right">
+        <div class="beat-dots" id="topBeats" aria-label="Beat progress"></div>
+        <span class="slide-counter" id="topCounter">01 / 07</span>
+      </div>
+    </header>
+
+    <main class="canvas">
+      <section class="slide active" data-slide="0" data-tag="01 · THE SILENCE" data-title="Meet Sunita" data-beats="3">
+        <div class="slide-grid">
+          <div class="rail">
+            <div class="rail-step" data-step="0" tabindex="0">
+              <div class="rail-num">1</div>
+              <div>
+                <div class="rail-title">The Symptom</div>
+                <div class="rail-desc">Three weeks of white discharge and itching. She books an OPD slot.</div>
+              </div>
+            </div>
+            <div class="rail-step" data-step="1" tabindex="0">
+              <div class="rail-num">2</div>
+              <div>
+                <div class="rail-title">The Room</div>
+                <div class="rail-desc">Mother-in-law enters with her. <span style="white-space:nowrap;">3–5&nbsp;min</span> visit, 60 waiting.</div>
+              </div>
+            </div>
+            <div class="rail-step" data-step="2" tabindex="0">
+              <div class="rail-num">3</div>
+              <div>
+                <div class="rail-title">The Silence</div>
+                <div class="rail-desc">Asked what is wrong, she deflects and walks out unheard.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="centerpiece">
+            <div class="s1-top row-wrapper">
+              <div class="card beat-el" data-min-beat="0" data-focus-beat="0">
+                <div class="s1-persona-head">
+                  <div style="display:flex;align-items:center;gap:16px;">
+                    <div class="s1-avatar">
+                      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                        <circle cx="14" cy="10" r="5" stroke="#2E6E7E" stroke-width="2.2"/>
+                        <path d="M5 24c1.6-4.5 5-7 9-7s7.4 2.5 9 7" stroke="#2E6E7E" stroke-width="2.2" stroke-linecap="round"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="step-heading">Sunita, 30s</div>
+                      <div class="body-md">Hindi &amp; Hinglish · Shared phone</div>
+                    </div>
+                  </div>
+                  <span class="chip chip-slate">Composite Persona</span>
+                </div>
+                <div class="s1-facts">
+                  <div class="s1-fact-col">
+                    <div class="label-caps">Primary Symptom</div>
+                    <div class="body-lg" style="font-weight:700;color:var(--ink);margin-top:6px;">White discharge &amp; itching</div>
+                  </div>
+                  <div class="s1-fact-col">
+                    <div class="label-caps">Duration &amp; Visit</div>
+                    <div class="body-lg" style="font-weight:700;color:var(--ink);margin-top:6px;">3 weeks · Booked OPD</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card beat-el" data-min-beat="1" data-focus-beat="1">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                  <div class="label-caps">Inside the OPD Room</div>
+                  <span class="chip chip-amber">No Privacy</span>
+                </div>
+                <div class="body-lg" style="color:var(--ink);font-weight:700;">Her mother-in-law sits right beside her.</div>
+                <div class="s1-pressure-grid">
+                  <div class="s1-metric-col">
+                    <div class="stat-val" style="color:var(--teal);">3–5&nbsp;min</div>
+                    <div class="body-md" style="margin-top:6px;">Visit window</div>
+                  </div>
+                  <div class="s1-metric-col">
+                    <div class="stat-val" style="color:var(--navy);">60</div>
+                    <div class="body-md" style="margin-top:6px;">Waiting</div>
+                  </div>
+                  <div class="s1-metric-col">
+                    <div class="stat-val" style="color:var(--amber);">+1</div>
+                    <div class="body-md" style="margin-top:6px;">Family present</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="s1-dialogue row-wrapper beat-el" data-min-beat="2">
+              <div class="card-soft">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                  <span class="label-caps">Doctor Asks</span>
+                  <span class="chip chip-slate">0:12 into visit</span>
+                </div>
+                <div class="step-heading" style="color:var(--navy);">“Kya problem hai?”</div>
+                <div class="body-md" style="margin-top:10px;">Unspoken: white discharge and itching for 3 weeks.</div>
+              </div>
+
+              <div style="display:flex;align-items:center;justify-content:center;">
+                <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+                  <path d="M8 22h26M26 14l8 8-8 8" stroke="#2E6E7E" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+
+              <div class="card" style="border-color:var(--rose-border);background:var(--tint-rose);">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                  <span class="label-caps" style="color:var(--rose);">What She Says</span>
+                  <span class="chip chip-rose">Leaves with iron tablets</span>
+                </div>
+                <div class="step-heading" style="color:var(--ink);">“Thodi kamzori rehti hai.”</div>
+                <div class="body-md" style="margin-top:10px;">(“I feel a bit weak.”) The real symptom never reaches the doctor.</div>
+              </div>
+            </div>
+
+            <div class="kicker-banner beat-el" data-min-beat="2">
+              <div class="kicker-text">She came to say something. She didn’t.</div>
+              <div class="kicker-sub">Composite persona grounded in clinical research</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="slide" data-slide="1" data-tag="02 · COLLECTIVE INDIA" data-title="Collective India: The Scale of Silence" data-beats="3">
+        <div class="slide-grid">
+          <div class="rail">
+            <div class="rail-step" data-step="0" tabindex="0">
+              <div class="rail-num">1</div>
+              <div>
+                <div class="rail-title">Only 39% Seek Care</div>
+                <div class="rail-desc">Unchanged over a decade of national health surveys.</div>
+              </div>
+            </div>
+            <div class="rail-step" data-step="1" tabindex="0">
+              <div class="rail-num">2</div>
+              <div>
+                <div class="rail-title">Three Silent Barriers</div>
+                <div class="rail-desc">Shame, normalizing pain, and lack of privacy keep 61% unheard.</div>
+              </div>
+            </div>
+            <div class="rail-step" data-step="2" tabindex="0">
+              <div class="rail-num">3</div>
+              <div>
+                <div class="rail-title">Written Forms Fail</div>
+                <div class="rail-desc">74.6% female literacy and shared phones rule out text intake.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="centerpiece">
+            <div class="s2-hero-row row-wrapper beat-el" data-min-beat="0">
+              <div class="card" style="display:flex;align-items:center;gap:28px;">
+                <svg width="204" height="204" viewBox="0 0 204 204" aria-hidden="true" style="flex-shrink:0;">
+                  <circle cx="102" cy="102" r="80" fill="none" stroke="#E2EAF2" stroke-width="20"/>
+                  <circle cx="102" cy="102" r="80" fill="none" stroke="#2E6E7E" stroke-width="20" stroke-dasharray="196 502.6" stroke-linecap="round" transform="rotate(-90 102 102)"/>
+                  <text x="102" y="99" text-anchor="middle" fill="#091242" font-family="Plus Jakarta Sans" font-size="42" font-weight="800">39%</text>
+                  <text x="102" y="126" text-anchor="middle" fill="#52637A" font-family="Plus Jakarta Sans" font-size="15" font-weight="700">SOUGHT CARE</text>
+                </svg>
+                <div>
+                  <span class="chip chip-teal">NFHS-4 · Bhasin et al., 2020</span>
+                  <div class="step-heading" style="margin-top:14px;">61% stay silent.</div>
+                  <div class="body-md" style="margin-top:10px;">Only 39% of Indian women with reproductive-tract symptoms sought any advice or treatment.</div>
+                </div>
+              </div>
+
+              <div class="card-soft" style="display:flex;flex-direction:column;justify-content:space-between;">
+                <div>
+                  <div class="label-caps">10-Year Stagnation</div>
+                  <div class="step-heading" style="margin-top:8px;">Unchanged for a decade</div>
+                </div>
+                <svg width="100%" height="136" viewBox="0 0 460 136" aria-hidden="true">
+                  <line x1="24" y1="104" x2="436" y2="104" stroke="#CBD5E1" stroke-width="2"/>
+                  <line x1="24" y1="54" x2="436" y2="54" stroke="#2E6E7E" stroke-width="4" stroke-dasharray="8 6"/>
+                  <circle cx="92" cy="54" r="10" fill="#091242"/>
+                  <circle cx="368" cy="54" r="10" fill="#2E6E7E"/>
+                  <text x="92" y="32" text-anchor="middle" fill="#091242" font-family="Plus Jakarta Sans" font-size="18" font-weight="800">2005–06: 39%</text>
+                  <text x="368" y="32" text-anchor="middle" fill="#2E6E7E" font-family="Plus Jakarta Sans" font-size="18" font-weight="800">2015–16: 39%</text>
+                  <text x="230" y="90" text-anchor="middle" fill="#334155" font-family="Plus Jakarta Sans" font-size="18" font-weight="700">Care-seeking share has not moved</text>
+                </svg>
+              </div>
+            </div>
+
+            <div class="s2-barriers row-wrapper beat-el" data-min-beat="1">
+              <div class="card">
+                <span class="chip chip-navy">Barrier 01</span>
+                <div class="card-heading" style="margin-top:14px;">Shame &amp; Stigma</div>
+                <div class="body-md" style="margin-top:8px;">Intimate vocabulary is hard to voice aloud in a crowded clinic.</div>
+              </div>
+              <div class="card">
+                <span class="chip chip-teal">Barrier 02</span>
+                <div class="card-heading" style="margin-top:14px;">Normalizing Pain</div>
+                <div class="body-md" style="margin-top:8px;">Women endure symptoms for weeks before speaking up.</div>
+              </div>
+              <div class="card">
+                <span class="chip chip-amber">Barrier 03</span>
+                <div class="card-heading" style="margin-top:14px;">Lack of Privacy</div>
+                <div class="body-md" style="margin-top:8px;">Family members often accompany her into the consultation room.</div>
+              </div>
+            </div>
+
+            <div class="card-highlight s2-literacy beat-el" data-min-beat="2" data-focus-beat="2">
+              <div>
+                <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px;">
+                  <span class="chip chip-navy">PLFS 2023–24</span>
+                  <span class="body-md" style="font-weight:700;color:var(--teal);">74.6% female literacy</span>
+                </div>
+                <div class="step-heading">1 in 4 women cannot read or write.</div>
+                <div class="body-md" style="margin-top:8px;">Sources: Datta &amp; Jamir 2025 · Gupta et al. 2026 · Mathew et al. 2018.</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div style="display:flex;align-items:baseline;justify-content:space-between;font-size:18px;font-weight:800;">
+                  <span style="color:var(--teal);">74.6% literate</span>
+                  <span style="color:var(--navy);">25.4% non-literate</span>
+                </div>
+                <div style="display:flex;gap:6px;width:100%;height:26px;" aria-label="74.6% literate versus 25.4% non-literate">
+                  <div style="flex:74.6;background:var(--teal);border-radius:8px;"></div>
+                  <div style="flex:25.4;background:var(--navy);border-radius:8px;"></div>
+                </div>
+                <div class="body-md" style="font-weight:700;color:var(--navy);text-align:right;">Voice works without literacy, typing, or a text trail.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="slide" data-slide="2" data-tag="03 · INTRODUCING SHANTHAMAI" data-title="Introducing ShanthamAI" data-beats="3">
+        <div class="slide-grid">
+          <div class="rail">
+            <div class="rail-step" data-step="0" tabindex="0">
+              <div class="rail-num">1</div>
+              <div>
+                <div class="rail-title">The Origin</div>
+                <div class="rail-desc">Born from a real OPD moment: shyness met by a 3–5&nbsp;min clock.</div>
+              </div>
+            </div>
+            <div class="rail-step" data-step="1" tabindex="0">
+              <div class="rail-num">2</div>
+              <div>
+                <div class="rail-title">The Core Shift</div>
+                <div class="rail-desc">Move the first sentence from a rushed room to home, the night before.</div>
+              </div>
+            </div>
+            <div class="rail-step" data-step="2" tabindex="0">
+              <div class="rail-num">3</div>
+              <div>
+                <div class="rail-title">Zero-Friction Fit</div>
+                <div class="rail-desc">Embedded in the hospital’s existing app. One button, zero reading.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="centerpiece">
+            <div class="s3-quote-card beat-el" data-min-beat="0" data-focus-beat="0">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+                <span class="label-caps">Founder Origin</span>
+                <span class="chip chip-teal">Why This Exists</span>
+              </div>
+              <div class="s3-quote-text">“I have been shy about talking to a doctor about problems in my private areas. Most times, the doctor cut me off in a busy schedule before I got to the point.”</div>
+              <div class="body-lg" style="margin-top:16px;color:var(--ink-mid);">The doctor was not the problem. <strong style="color:var(--navy);">Starting the conversation was</strong> — and 3–5&nbsp;minutes left no room to restart it.</div>
+            </div>
+
+            <div class="s3-shift-row row-wrapper beat-el" data-min-beat="1">
+              <div class="card-soft">
+                <span class="chip chip-slate">Before</span>
+                <div class="card-heading" style="margin-top:14px;">Inside a 3–5&nbsp;Minute OPD</div>
+                <div class="body-md" style="margin-top:8px;">Family nearby, clock ticking, no polite words ready. The first sentence never comes out.</div>
+              </div>
+
+              <div style="display:flex;align-items:center;justify-content:center;">
+                <svg width="58" height="58" viewBox="0 0 58 58" fill="none" aria-hidden="true">
+                  <circle cx="29" cy="29" r="27" fill="#091242"/>
+                  <path d="M18 29h20M31 21l8 8-8 8" stroke="#5FD3E0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+
+              <div class="card-highlight">
+                <span class="chip chip-emerald">With ShanthamAI</span>
+                <div class="card-heading" style="margin-top:14px;color:var(--navy);">At Home, Before She Walks In</div>
+                <div class="body-md" style="margin-top:8px;">She speaks privately in her own language the night before. Her doctor already has her brief.</div>
+              </div>
+            </div>
+
+            <div class="s3-pillars row-wrapper beat-el" data-min-beat="2">
+              <div class="card">
+                <div class="label-caps">01 · Language</div>
+                <div class="card-heading" style="margin-top:10px;">Her Everyday Words</div>
+                <div class="body-md" style="margin-top:8px;">Hindi, Hinglish, and regional voice — never expects clinical terms.</div>
+              </div>
+              <div class="card">
+                <div class="label-caps">02 · Accessibility</div>
+                <div class="card-heading" style="margin-top:10px;">Zero Reading or Typing</div>
+                <div class="body-md" style="margin-top:8px;">One button and a calm waveform. Works for every literacy level.</div>
+              </div>
+              <div class="card">
+                <div class="label-caps">03 · Distribution</div>
+                <div class="card-heading" style="margin-top:10px;">Inside the Hospital App</div>
+                <div class="body-md" style="margin-top:8px;">Ships as a native feature tied to her slot. No new app to install.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="slide" data-slide="3" data-tag="04 · SUNITA VOICE DEMO" data-title="A Demo for Sunita: The Night Before, Alone" data-beats="4">
+        <div class="slide-grid-compact">
+          <div class="rail">
+            <div class="rail-step rail-step-title-only" data-step="0" tabindex="0">
+              <div class="rail-num">1</div>
+              <div class="rail-title">One Tap, Zero Reading</div>
+            </div>
+            <div class="rail-step rail-step-title-only" data-step="1" tabindex="0">
+              <div class="rail-num">2</div>
+              <div class="rail-title">Everyday Hinglish</div>
+            </div>
+            <div class="rail-step rail-step-title-only" data-step="2" tabindex="0">
+              <div class="rail-num">3</div>
+              <div class="rail-title">Follow-Up &amp; Consent</div>
+            </div>
+            <div class="rail-step rail-step-title-only" data-step="3" tabindex="0">
+              <div class="rail-num">4</div>
+              <div class="rail-title">Privacy Pause</div>
+            </div>
+          </div>
+
+          <div class="centerpiece">
+            <div class="s4-layout row-wrapper">
+              <div class="phone-shell">
+                <div class="phone-notch"></div>
+
+                <div class="phone-status">
+                  <span class="chip chip-teal" id="phoneChip">Ready · Hospital App</span>
+                  <div class="card-heading" id="phoneHeading" style="margin-top:12px;">“Are you alone?”</div>
+                </div>
+
+                <div class="phone-orb-wrap">
+                  <svg width="228" height="228" viewBox="0 0 220 220" id="phoneSvg" aria-hidden="true">
+                    <defs>
+                      <radialGradient id="s4OrbGrad" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#5FD3E0"/>
+                        <stop offset="100%" stop-color="#2E6E7E"/>
+                      </radialGradient>
+                      <radialGradient id="s4EmeraldGrad" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#5FD3E0"/>
+                        <stop offset="100%" stop-color="#1F6A4A"/>
+                      </radialGradient>
+                      <radialGradient id="s4AmberGrad" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#F5B951"/>
+                        <stop offset="100%" stop-color="#8C5006"/>
+                      </radialGradient>
+                    </defs>
+                    <circle id="ringOuter" cx="110" cy="110" r="98" fill="none" stroke="#5FD3E0" stroke-width="2" opacity="0.28"/>
+                    <circle id="ringMid" cx="110" cy="110" r="78" fill="none" stroke="#5FD3E0" stroke-width="3" opacity="0.5"/>
+                    <circle id="orbCore" cx="110" cy="110" r="56" fill="url(#s4OrbGrad)"/>
+                    <g id="micIcon" stroke="#FFFFFF" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="100" y="88" width="20" height="32" rx="10"/>
+                      <path d="M90 112a20 20 0 0 0 40 0"/>
+                      <line x1="110" y1="132" x2="110" y2="142"/>
+                      <line x1="99" y1="142" x2="121" y2="142"/>
+                    </g>
+                    <g id="waveBars" opacity="0">
+                      <rect x="76" y="98" width="8" height="24" rx="4" fill="#FFFFFF"/>
+                      <rect x="92" y="82" width="8" height="56" rx="4" fill="#FFFFFF"/>
+                      <rect x="106" y="72" width="8" height="76" rx="4" fill="#FFFFFF"/>
+                      <rect x="120" y="86" width="8" height="48" rx="4" fill="#FFFFFF"/>
+                      <rect x="136" y="96" width="8" height="28" rx="4" fill="#FFFFFF"/>
+                    </g>
+                    <g id="lockIcon" opacity="0" stroke="#FFFFFF" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="92" y="106" width="36" height="28" rx="6"/>
+                      <path d="M99 106V96a11 11 0 0 1 22 0v10"/>
+                    </g>
+                  </svg>
+                </div>
+
+                <div class="phone-caption-area">
+                  <div class="label-caps" id="phoneCaptionLabel">Sunita Says</div>
+                  <div class="body-lg" id="phoneCaptionText" style="font-weight:700;color:var(--navy);">“Haan, main akeli hoon.”</div>
+                </div>
+              </div>
+
+              <div class="s4-cards">
+                <div class="card beat-el" data-min-beat="0" data-focus-beat="0">
+                  <div class="s4-card-head">
+                    <div class="card-heading">1. Private Start, Zero Text</div>
+                    <span class="chip chip-teal">Voice Only</span>
+                  </div>
+                  <div class="body-md">Opens directly from her booked slot. Confirms she is alone before asking anything sensitive.</div>
+                </div>
+
+                <div class="card beat-el" data-min-beat="1" data-focus-beat="1">
+                  <div class="s4-card-head">
+                    <div class="card-heading">2. Natural Code-Mixed Speech</div>
+                    <span class="chip chip-navy">Pauses Welcome</span>
+                  </div>
+                  <div class="body-md">“Teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai.” Listens patiently through every pause.</div>
+                </div>
+
+                <div class="card beat-el" data-min-beat="2" data-focus-beat="2">
+                  <div class="s4-card-head">
+                    <div class="card-heading">3. One Follow-Up &amp; Spoken Consent</div>
+                    <span class="chip chip-emerald">Sent Only on “Haan”</span>
+                  </div>
+                  <div class="body-md">Asks one short question (color &amp; smell), reads back the summary in her language, and lets her edit or remove anything.</div>
+                </div>
+
+                <div class="card beat-el" data-min-beat="3" data-focus-beat="3">
+                  <div class="s4-card-head">
+                    <div class="card-heading">4. Second-Voice Privacy Shield</div>
+                    <span class="chip chip-amber">Nothing Saved on Phone</span>
+                  </div>
+                  <div class="body-md">Detects another voice nearby and pauses immediately. No audio or chat history stays on the shared family phone.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="slide" data-slide="4" data-tag="05 · THE DOCTOR BOARD" data-title="Dr. Rao’s 15-Second Brief" data-beats="3">
+        <div class="slide-grid">
+          <div class="rail">
+            <div class="rail-step" data-step="0" tabindex="0">
+              <div class="rail-num">1</div>
+              <div>
+                <div class="rail-title">15-Second Clinical Scan</div>
+                <div class="rail-desc">Complaint first, built for OPDs seeing 50–100 patients daily.</div>
+              </div>
+            </div>
+            <div class="rail-step" data-step="1" tabindex="0">
+              <div class="rail-num">2</div>
+              <div>
+                <div class="rail-title">Her Words + Guardrails</div>
+                <div class="rail-desc">Exact Hinglish beside clinical terms, Confirm flags, and Not Asked.</div>
+              </div>
+            </div>
+            <div class="rail-step" data-step="2" tabindex="0">
+              <div class="rail-num">3</div>
+              <div>
+                <div class="rail-title">Slot-Bound Lifecycle</div>
+                <div class="rail-desc">Opens 10&nbsp;min before her slot and deletes when the visit ends.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="centerpiece">
+            <div class="s5-brief-wrap">
+              <div class="card beat-el" data-min-beat="0" data-focus-beat="0">
+                <div class="s5-top-header">
+                  <div>
+                    <div class="label-caps">Dr.&nbsp;Rao · OB-GYN OPD · 4:30&nbsp;PM Slot</div>
+                    <div class="step-heading" style="margin-top:6px;">Chief Complaint: Discharge &amp; severe itching · 3 weeks</div>
+                  </div>
+                  <div style="display:flex;gap:10px;align-items:center;">
+                    <span class="chip chip-emerald">15-Second Scan</span>
+                    <span class="chip chip-navy">Never Diagnoses</span>
+                  </div>
+                </div>
+
+                <div class="s5-cols row-wrapper beat-el" data-min-beat="1">
+                  <div>
+                    <div class="label-caps" style="margin-bottom:10px;">Her Own Words (Preserved)</div>
+                    <div class="s5-row">
+                      <span class="body-lg" style="font-weight:700;color:var(--ink);">“neeche safed paani”</span>
+                      <span class="chip chip-teal">Quoted</span>
+                    </div>
+                    <div class="s5-row">
+                      <span class="body-lg" style="font-weight:700;color:var(--ink);">“bahut khujli, teen hafte se”</span>
+                      <span class="chip chip-teal">Quoted</span>
+                    </div>
+                    <div class="s5-row">
+                      <span class="body-lg" style="font-weight:700;color:var(--ink);">“ghar ka nuskha kiya”</span>
+                      <span class="chip chip-amber">Confirm</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="label-caps" style="margin-bottom:10px;">Structured Clinical Clarity</div>
+                    <div class="s5-row">
+                      <span class="body-lg" style="font-weight:700;color:var(--navy);">Vaginal discharge (white, no odor)</span>
+                      <span class="chip chip-emerald">Verified</span>
+                    </div>
+                    <div class="s5-row">
+                      <span class="body-lg" style="font-weight:700;color:var(--navy);">Severe itching · 3-week duration</span>
+                      <span class="chip chip-emerald">Verified</span>
+                    </div>
+                    <div class="s5-row">
+                      <span class="body-lg" style="font-weight:700;color:var(--ink-mid);">Partner symptoms · Fever</span>
+                      <span class="chip chip-slate">Not Asked</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="s5-lifecycle beat-el" data-min-beat="2">
+                <div class="s5-stage">
+                  <span class="chip chip-teal">Night Before</span>
+                  <div class="body-md" style="font-weight:700;color:var(--ink);margin-top:8px;">Patient Approves</div>
+                </div>
+                <svg width="32" height="24" viewBox="0 0 32 24" fill="none" aria-hidden="true"><path d="M4 12h22M20 6l6 6-6 6" stroke="#2E6E7E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <div class="s5-stage">
+                  <span class="chip chip-navy">10 min before slot</span>
+                  <div class="body-md" style="font-weight:700;color:var(--ink);margin-top:8px;">Brief Opens</div>
+                </div>
+                <svg width="32" height="24" viewBox="0 0 32 24" fill="none" aria-hidden="true"><path d="M4 12h22M20 6l6 6-6 6" stroke="#2E6E7E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <div class="s5-stage">
+                  <span class="chip chip-emerald">3–5 min OPD</span>
+                  <div class="body-md" style="font-weight:700;color:var(--ink);margin-top:8px;">Right First Question</div>
+                </div>
+                <svg width="32" height="24" viewBox="0 0 32 24" fill="none" aria-hidden="true"><path d="M4 12h22M20 6l6 6-6 6" stroke="#2E6E7E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <div class="s5-stage">
+                  <span class="chip chip-rose">Visit Ends</span>
+                  <div class="body-md" style="font-weight:700;color:var(--ink);margin-top:8px;">Deleted Immediately</div>
+                </div>
+              </div>
+
+              <div class="card-highlight beat-el" data-min-beat="2" data-focus-beat="2" style="display:flex;align-items:center;justify-content:space-between;gap:24px;">
+                <div>
+                  <div class="label-caps">Competitive Edge</div>
+                  <div class="card-heading" style="margin-top:6px;">Others have Indic voice. ShanthamAI owns the consent-led pre-visit bridge.</div>
+                </div>
+                <span class="chip chip-navy">Urgent Signs Always Flagged</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="slide" data-slide="5" data-tag="06 · TRACTION & READINESS" data-title="Where We Stand Today: Proof &amp; Pilot Readiness" data-beats="3">
+        <div class="slide-grid">
+          <div class="rail">
+            <div class="rail-step" data-step="0" tabindex="0">
+              <div class="rail-num">1</div>
+              <div>
+                <div class="rail-title">Today’s Honest Stage</div>
+                <div class="rail-desc">Working prototype with 0 clinical patients yet. Pilot-ready today.</div>
+              </div>
+            </div>
+            <div class="rail-step" data-step="1" tabindex="0">
+              <div class="rail-num">2</div>
+              <div>
+                <div class="rail-title">Proven Category Demand</div>
+                <div class="rail-desc">8.2M messages in 5 months (SnehAI) and $227.9M market by 2030.</div>
+              </div>
+            </div>
+            <div class="rail-step" data-step="2" tabindex="0">
+              <div class="rail-num">3</div>
+              <div>
+                <div class="rail-title">Hospital-Ready Design</div>
+                <div class="rail-desc">Zero installs, auto-expiring briefs, and India DPDP review pre-pilot.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="centerpiece">
+            <div class="s6-kpi-strip beat-el" data-min-beat="0" data-focus-beat="0">
+              <div class="s6-kpi-col">
+                <span class="chip chip-emerald">Built &amp; Live</span>
+                <div class="stat-val" style="margin-top:14px;">Prototype Ready</div>
+                <div class="body-md" style="margin-top:8px;">Patient voice flow, doctor brief, and automatic expiry after the visit all run live today.</div>
+              </div>
+              <div class="s6-kpi-col">
+                <span class="chip chip-navy">Transparent Status</span>
+                <div class="stat-val" style="margin-top:14px;color:var(--teal);">0 Clinical Patients</div>
+                <div class="body-md" style="margin-top:8px;">Not yet clinically validated — stated openly. Our next step is a controlled OPD pilot.</div>
+              </div>
+              <div class="s6-kpi-col">
+                <span class="chip chip-teal">Pilot Scorecard</span>
+                <div class="stat-val" style="margin-top:14px;">3 Clear Metrics</div>
+                <div class="body-md" style="margin-top:8px;">Disclosure rate, doctor time saved, and clinician brief use in one OB-GYN OPD.</div>
+              </div>
+            </div>
+
+            <div class="s6-mid-grid row-wrapper beat-el" data-min-beat="1">
+              <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                  <span class="label-caps">Behavioral Proof · JMIR</span>
+                  <span class="chip chip-teal">Non-Judgmental Disclosure</span>
+                </div>
+                <div class="big-readout" style="color:var(--teal);">8.2M messages</div>
+                <div class="body-lg" style="margin-top:12px;color:var(--ink);font-weight:700;">Logged on SnehAI in 5 months — nearly half were personal reproductive-health questions.</div>
+                <div class="body-md" style="margin-top:8px;">Women already confide in private, non-judgmental interfaces when given space.</div>
+              </div>
+
+              <div class="card-soft">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                  <span class="label-caps">India Healthcare Chatbots</span>
+                  <span class="chip chip-emerald">27.1% CAGR</span>
+                </div>
+                <svg width="100%" height="184" viewBox="0 0 440 184" aria-hidden="true">
+                  <line x1="24" y1="146" x2="416" y2="146" stroke="#CBD5E1" stroke-width="2"/>
+                  <rect x="64" y="120" width="100" height="26" rx="8" fill="#2E6E7E"/>
+                  <rect x="268" y="34" width="100" height="112" rx="10" fill="#091242"/>
+                  <path d="M174 114 L256 64 M246 62 L256 64 L253 74" fill="none" stroke="#1F6A4A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <text x="114" y="106" text-anchor="middle" fill="#2E6E7E" font-family="Plus Jakarta Sans" font-size="20" font-weight="800">$53.6M</text>
+                  <text x="114" y="174" text-anchor="middle" fill="#334155" font-family="Plus Jakarta Sans" font-size="18" font-weight="700">2024</text>
+                  <text x="206" y="72" text-anchor="middle" fill="#1F6A4A" font-family="Plus Jakarta Sans" font-size="20" font-weight="800">4.3×</text>
+                  <text x="318" y="22" text-anchor="middle" fill="#091242" font-family="Plus Jakarta Sans" font-size="20" font-weight="800">$227.9M</text>
+                  <text x="318" y="174" text-anchor="middle" fill="#334155" font-family="Plus Jakarta Sans" font-size="18" font-weight="700">2030 (GVR)</text>
+                </svg>
+              </div>
+            </div>
+
+            <div class="s6-trust-line beat-el" data-min-beat="2" data-focus-beat="2">
+              <span class="s6-trust-seg">Ships inside existing hospital apps</span>
+              <span class="s6-trust-seg">Nothing she says is kept</span>
+              <span class="s6-trust-seg">India data-privacy (DPDP) review pre-pilot</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="slide" data-slide="6" data-tag="07 · THE ASK" data-title="ShanthamAI: Every Woman Deserves to Be Heard" data-beats="2">
+        <div class="s7-wrap">
+          <div class="s7-compare row-wrapper beat-el" data-min-beat="0">
+            <div class="card-soft" style="display:flex;flex-direction:column;justify-content:space-between;">
+              <div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+                  <span class="chip chip-rose">Before ShanthamAI</span>
+                  <span class="chip chip-slate">Composite Persona · Sunita</span>
+                </div>
+                <div class="step-heading" style="color:var(--ink);">“Thodi kamzori rehti hai.”</div>
+                <div class="body-lg" style="margin-top:12px;">Three weeks of symptoms unspoken in a crowded 3–5&nbsp;minute visit. Leaves with iron tablets.</div>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:center;">
+              <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                <circle cx="32" cy="32" r="30" fill="#091242"/>
+                <path d="M20 32h22M34 23l9 9-9 9" stroke="#5FD3E0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+
+            <div class="card-emerald" style="display:flex;flex-direction:column;justify-content:space-between;">
+              <div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+                  <span class="chip chip-emerald">With ShanthamAI</span>
+                  <span class="chip chip-teal">Dr.&nbsp;Rao’s Brief Ready</span>
+                </div>
+                <div class="step-heading" style="color:var(--navy);">“Vaginal discharge, 3 weeks, itching.”</div>
+                <div class="body-lg" style="margin-top:12px;color:var(--ink);">Her own words (“neeche safed paani”) arrive before she walks in. The doctor’s first question is the right one.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="s7-hero beat-el" data-min-beat="0">
+            <div class="s7-hero-line">She came to say something. Now it gets said.</div>
+            <div class="s7-sub-line">ShanthamAI gives women the privacy to speak, and doctors the clarity to care.</div>
+          </div>
+
+          <div class="s7-ask-grid row-wrapper beat-el" data-min-beat="1">
+            <div class="card-highlight" style="display:flex;flex-direction:column;justify-content:center;">
+              <span class="label-caps">Our Ask · First Clinical Pilot</span>
+              <div class="step-heading" style="margin-top:10px;color:var(--navy);">Partner with us for one OB-GYN OPD pilot.</div>
+              <div class="body-lg" style="margin-top:10px;">We will measure how often women disclose private symptoms and how fast doctors reach the right first question.</div>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:14px;">
+              <span class="chip chip-navy">Thank You</span>
+              <div class="step-heading" style="color:var(--navy);">Ready for Live Demo &amp; Q&amp;A</div>
+              <div class="body-lg">Private-Health Voice Intake · Built for Indian Women &amp; Busy OPDs</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="shanthamFootMark" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#5FD3E0"/>
+              <stop offset="100%" stop-color="#3E8E6A"/>
+            </linearGradient>
+          </defs>
+          <circle cx="14" cy="14" r="12" stroke="url(#shanthamFootMark)" stroke-width="2.4"/>
+          <path d="M9 14c0-2.8 2.2-5 5-5s5 2.2 5 5-2.2 5-5 5" stroke="#5FD3E0" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="14" cy="14" r="2.2" fill="#FFFFFF"/>
+        </svg>
+        <svg width="136" height="22" viewBox="0 0 136 22" fill="none" aria-label="ShanthamAI">
+          <text x="0" y="17" fill="#FFFFFF" font-family="Plus Jakarta Sans" font-size="18" font-weight="800">Shantham<tspan fill="#5FD3E0">AI</tspan></text>
+        </svg>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<script>
+(function () {
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const topTag = document.getElementById("topTag");
+  const topTitle = document.getElementById("topTitle");
+  const topCounter = document.getElementById("topCounter");
+  const topBeats = document.getElementById("topBeats");
+  const stage = document.getElementById("stage");
+  const bleedTop = document.getElementById("bleedTop");
+  const bleedBottom = document.getElementById("bleedBottom");
+
+  const phoneStates = [
+    {
+      chip: "Ready · Hospital App",
+      chipClass: "chip chip-teal",
+      heading: "“Are you alone?”",
+      label: "SUNITA SAYS",
+      caption: "“Haan, main akeli hoon.”",
+      grad: "url(#s4OrbGrad)",
+      ringColor: "#5FD3E0",
+      mode: "mic"
+    },
+    {
+      chip: "Listening · Hinglish",
+      chipClass: "chip chip-navy",
+      heading: "“What is troubling you?”",
+      label: "VOICE CAPTURE (PAUSES OK)",
+      caption: "“Teen hafte se neeche safed paani aa raha hai, bahut khujli bhi hai.”",
+      grad: "url(#s4OrbGrad)",
+      ringColor: "#5FD3E0",
+      mode: "wave"
+    },
+    {
+      chip: "Consent · Read-Back",
+      chipClass: "chip chip-emerald",
+      heading: "“Shall I send this brief?”",
+      label: "SUNITA APPROVES",
+      caption: "“Haan” — Approved summary sent to Dr.\u00A0Rao’s 4:30\u00A0PM slot.",
+      grad: "url(#s4EmeraldGrad)",
+      ringColor: "#1F6A4A",
+      mode: "mic"
+    },
+    {
+      chip: "Auto-Paused · 2nd Voice",
+      chipClass: "chip chip-amber",
+      heading: "Privacy Shield Active",
+      label: "SHARED PHONE PROTECTED",
+      caption: "Another voice detected nearby. Intake paused — nothing saved.",
+      grad: "url(#s4AmberGrad)",
+      ringColor: "#8C5006",
+      mode: "lock"
+    }
+  ];
+
+  let currentSlide = 0;
+  let currentBeat = 0;
+
+  function maxBeatFor(sIdx) {
+    const count = Number(slides[sIdx].dataset.beats || "1");
+    return Math.max(0, count - 1);
+  }
+
+  function updateScale() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const scale = Math.min(vw / 1920, vh / 1080);
+    stage.style.transform = "scale(" + scale + ")";
+    const stageH = 1080 * scale;
+    const vMargin = Math.max(0, (vh - stageH) / 2);
+    bleedTop.style.height = Math.ceil(vMargin + 112 * scale) + "px";
+    bleedBottom.style.height = Math.ceil(vMargin + 54 * scale) + "px";
+  }
+
+  function updatePhoneDemo(beat) {
+    const st = phoneStates[Math.min(beat, phoneStates.length - 1)];
+    const phoneChip = document.getElementById("phoneChip");
+    const phoneHeading = document.getElementById("phoneHeading");
+    const phoneCaptionLabel = document.getElementById("phoneCaptionLabel");
+    const phoneCaptionText = document.getElementById("phoneCaptionText");
+    const orbCore = document.getElementById("orbCore");
+    const ringOuter = document.getElementById("ringOuter");
+    const ringMid = document.getElementById("ringMid");
+    const micIcon = document.getElementById("micIcon");
+    const waveBars = document.getElementById("waveBars");
+    const lockIcon = document.getElementById("lockIcon");
+
+    if (!phoneChip) return;
+    phoneChip.className = st.chipClass;
+    phoneChip.textContent = st.chip;
+    phoneHeading.textContent = st.heading;
+    phoneCaptionLabel.textContent = st.label;
+    phoneCaptionText.textContent = st.caption;
+    orbCore.setAttribute("fill", st.grad);
+    ringOuter.setAttribute("stroke", st.ringColor);
+    ringMid.setAttribute("stroke", st.ringColor);
+    micIcon.setAttribute("opacity", st.mode === "mic" ? "1" : "0");
+    waveBars.setAttribute("opacity", st.mode === "wave" ? "1" : "0");
+    lockIcon.setAttribute("opacity", st.mode === "lock" ? "1" : "0");
+  }
+
+  function render() {
+    slides.forEach((slide, idx) => {
+      const isCurrent = idx === currentSlide;
+      slide.classList.toggle("active", isCurrent);
+      if (!isCurrent) return;
+
+      topTag.textContent = slide.dataset.tag || "";
+      topTitle.textContent = slide.dataset.title || "";
+      topCounter.textContent = String(idx + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
+
+      const totalBeats = Number(slide.dataset.beats || "1");
+      topBeats.innerHTML = "";
+      for (let b = 0; b < totalBeats; b += 1) {
+        const dot = document.createElement("span");
+        dot.className = "bdot" + (b < currentBeat ? " done" : b === currentBeat ? " active" : "");
+        topBeats.appendChild(dot);
+      }
+
+      const steps = slide.querySelectorAll(".rail-step");
+      steps.forEach((stepEl) => {
+        const sNum = Number(stepEl.dataset.step || "0");
+        stepEl.classList.toggle("is-active", sNum === currentBeat);
+        stepEl.classList.toggle("is-done", sNum < currentBeat);
+        stepEl.classList.toggle("is-future", sNum > currentBeat);
+      });
+
+      const els = slide.querySelectorAll(".beat-el");
+      els.forEach((el) => {
+        const minB = Number(el.dataset.minBeat || "0");
+        const focusB = el.dataset.focusBeat !== undefined ? Number(el.dataset.focusBeat) : -1;
+        el.classList.toggle("is-shown", currentBeat >= minB);
+        el.classList.toggle("is-focused", currentBeat === focusB);
+      });
+
+      if (idx === 3) {
+        updatePhoneDemo(currentBeat);
+      }
+    });
+  }
+
+  function goTo(sIdx, bIdx) {
+    currentSlide = Math.max(0, Math.min(slides.length - 1, sIdx));
+    currentBeat = Math.max(0, Math.min(maxBeatFor(currentSlide), bIdx));
+    render();
+  }
+
+  function next() {
+    if (currentBeat < maxBeatFor(currentSlide)) {
+      currentBeat += 1;
+      render();
+    } else if (currentSlide < slides.length - 1) {
+      currentSlide += 1;
+      currentBeat = 0;
+      render();
+    }
+  }
+
+  function prev() {
+    if (currentBeat > 0) {
+      currentBeat -= 1;
+      render();
+    } else if (currentSlide > 0) {
+      currentSlide -= 1;
+      currentBeat = maxBeatFor(currentSlide);
+      render();
+    }
+  }
+
+  slides.forEach((slide, sIdx) => {
+    slide.querySelectorAll(".rail-step").forEach((stepEl) => {
+      stepEl.addEventListener("click", () => {
+        goTo(sIdx, Number(stepEl.dataset.step || "0"));
+      });
+      stepEl.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          goTo(sIdx, Number(stepEl.dataset.step || "0"));
+        }
+      });
+    });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === " ") {
+      e.preventDefault();
+      next();
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      prev();
+    } else if (e.key === "r" || e.key === "R") {
+      goTo(currentSlide, 0);
+    } else if (e.key === "f" || e.key === "F") {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    } else if (e.key >= "1" && e.key <= "9") {
+      const target = Number(e.key) - 1;
+      if (target < slides.length) {
+        goTo(target, 0);
+      }
+    }
+  });
+
+  window.addEventListener("resize", updateScale);
+
+  const params = new URLSearchParams(window.location.search);
+  const hasDeepLink = params.has("s") || params.has("b");
+  if (hasDeepLink) {
+    document.body.classList.add("instant-mode");
+  }
+  const initS = params.has("s") ? Number(params.get("s")) : 0;
+  const initB = params.has("b") ? Number(params.get("b")) : 0;
+
+  updateScale();
+  goTo(Number.isFinite(initS) ? initS : 0, Number.isFinite(initB) ? initB : 0);
+})();
+</script>
+</body>
+</html>
