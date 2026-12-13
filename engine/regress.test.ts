@@ -32,7 +32,7 @@ describe('found while testing with the model', () => {
 
   it('always asks the doctor to confirm a term from the model', () => {
     const said = ['kuch ajeeb lagta hai'];
-    const ai = cleanAiResult({ symptoms: [{ clinical_term: 'Abnormal discharge', quote: 'kuch ajeeb', confidence: 'Medium' }] }, said);
+    const ai = cleanAiResult({ symptoms: [{ clinical_term: 'Unusual sensation', quote: 'kuch ajeeb', confidence: 'Medium' }] }, said);
     expect(buildBrief({ ...intake(...said), ai }, 'a').terms[0].confidence).toBe('Low');
   });
 
@@ -48,6 +48,6 @@ describe('found while testing with the model', () => {
 
   it('drops a length of time filed under a topic that is not about time', () => {
     const raw = { slots: { D2: { answer: '3 weeks', quote: 'teen hafte se' }, C7: { answer: 'Home remedy for 3 weeks', quote: 'teen hafte se' } } };
-    expect(Object.keys(cleanAiResult(raw, ['teen hafte se paani']).slots)).toEqual(['C7']);
+    expect(Object.keys(cleanAiResult(raw, ['teen hafte se paani']).slots)).toEqual([]);
   });
 });

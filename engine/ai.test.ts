@@ -153,7 +153,7 @@ describe('the conversation with AI on', () => {
   it('ignores speech while it waits', () => {
     const waiting = start(true).state;
     expect(step(waiting, heard('haan')).effects).toEqual([]);
-    expect(step(waiting, { type: 'tap' }).effects).toEqual([]);
+    expect(step(waiting, { type: 'tap' }).effects).toEqual([{ type: 'stop' }]);
   });
 
   it('asks the model again after any correction, in any words', () => {

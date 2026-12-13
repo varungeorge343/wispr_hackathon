@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Lang } from '../../../engine/extract';
-import { type Effect, type Event, type MachineState, type TranslateItem, initialState, step } from '../../../engine/machine';
+import { type Effect, type Event, type MachineState, type TranslateItem, canPauseHelper, initialState, step } from '../../../engine/machine';
 import { PATIENT_APPOINTMENT_ID } from '../../../shared/seed';
 import type { AiCapabilities, AiResult, DemoState, IntakeStatus, LocationState } from '../../../shared/types';
 import { SLOW_MS, postJson, request } from './net';
 import script from '../../../engine/script.json';
 import { CUE_MS, earcons } from './earcons';
 import './patient.css';
-import { api } from '../demoSession';
+import { timedApi as api, timing } from './timing';
 import { VoiceIO, voiceSupport } from './voice';
 
 // Dev A: the patient screen is a waveform and one button, with no words (v4 2.1).
@@ -89,6 +89,8 @@ export default function PatientView() {
   const voice = useRef<VoiceIO | null>(null);
   const queue = useRef<Effect[]>([]);
   const running = useRef(false);
+  const turnStart = useRef<number | undefined>(undefined);
+  const quietStart = useRef(0);
   const runToken = useRef(0);
   const silence = useRef<{ on: boolean; think: boolean; quietAfter?: number; sec: number; fired: Set<number> }>({ on: false, think: false, sec: 0, fired: new Set() });
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -160,6 +162,7 @@ export default function PatientView() {
 
   /** Screen and silence timers for a "listen" effect. */
   const startListening = (e: Extract<Effect, { type: 'listen' }>) => {
+    quietStart.current = performance.now();
     setModeBoth(e.mode === 'think' ? 'thinking' : 'listening');
     if (e.fresh) silence.current = { on: true, think: e.mode === 'think', quietAfter: e.quietAfter, sec: 0, fired: new Set() };
     else silence.current.on = true;
@@ -180,9 +183,9 @@ export default function PatientView() {
   const englishSettled = () => Promise.race([Promise.allSettled([...englishPending.current]), new Promise((r) => setTimeout(r, ENGLISH_WAIT_MS))]);
 
   /** The app's lines (or her summary) in the language she speaks: the first batch at once, the rest after. */
-  const translateLines = async (e: Extract<Effect, { type: 'translate' }>) => {
+  const translateLines = async (e: Extract<Effect, { type: 'translate' }>, token: number) => {
     const batch = async (items: TranslateItem[], ms: number) => {
-      if (!items.length) return;
+      if (!items.length || token !== runToken.current) return;
       let lines: Record<string, string> = {};
       let failed = items.map((i) => i.key); // until it is known to have worked
       try {
@@ -200,10 +203,11 @@ export default function PatientView() {
       } catch {
         /* the English lines are used instead */
       }
+      if (token !== runToken.current) return;
       dispatch({ type: 'lines', lang: e.lang, lines, failed });
     };
     await batch(e.items, TRANSLATE_FIRST_MS);
-    await batch(e.rest, TRANSLATE_REST_MS);
+    for (let i = 0; i < e.rest.length; i += 32) await batch(e.rest.slice(i, i + 32), TRANSLATE_REST_MS);
   };
 
   const perform = async (e: Effect, token: number) => {
@@ -212,6 +216,10 @@ export default function PatientView() {
     const l = machine.current.spoken;
     switch (e.type) {
       case 'say':
+        if (turnStart.current !== undefined && ['open_question', 'followup', 'regather', 'summary', 'summary_outro', 'offer_slots'].includes(e.key)) {
+          timing('next-prompt', performance.now() - turnStart.current);
+          turnStart.current = undefined;
+        }
         silence.current.on = false;
         setModeBoth('speaking');
         // A line that is still English (its translation has not come) is spoken in English.
@@ -221,7 +229,7 @@ export default function PatientView() {
         if (token !== runToken.current) return;
         // A cue when the turn passes to her, not after every pause.
         if (modeRef.current === 'speaking') cue('listening');
-        v.autoLang = machine.current.phase === 'greeting' || machine.current.phase === 'open';
+        v.autoLang = ['greeting', 'open', 'edit', 'readback'].includes(machine.current.phase);
         v.listen(l);
         startListening(e);
         break;
@@ -229,9 +237,8 @@ export default function PatientView() {
         silence.current.on = false;
         v.stopListening();
         setModeBoth('busy');
-        // She hears a short "one moment" while the model reads, never a long silence.
-        const holding = e.hold.text ? v.speak(e.hold.text, e.hold.lang ?? l, false) : Promise.resolve();
         await englishSettled();
+        if (token !== runToken.current) return;
         let result: AiResult | null = null;
         const timeout = new AbortController();
         const timer = setTimeout(() => timeout.abort(), AI_WAIT_MS);
@@ -248,8 +255,7 @@ export default function PatientView() {
           /* too slow or offline: the rules carry on */
         }
         clearTimeout(timer);
-        await holding;
-        dispatch({ type: 'enriched', result });
+        if (token === runToken.current) dispatch({ type: 'enriched', result });
         break;
       }
       case 'toEnglish': {
@@ -267,7 +273,7 @@ export default function PatientView() {
           } catch {
             /* the rules read her own words alone */
           }
-          dispatch({ type: 'english', index: e.index, source: e.text, text });
+          if (token === runToken.current) dispatch({ type: 'english', index: e.index, source: e.text, text });
         })();
         englishPending.current.add(job);
         void job.finally(() => englishPending.current.delete(job));
@@ -292,7 +298,7 @@ export default function PatientView() {
           /* too slow or offline: the follow-up is chosen from the rules alone */
         }
         await settled;
-        dispatch({ type: 'understood', result });
+        if (token === runToken.current) dispatch({ type: 'understood', result });
         break;
       }
       case 'translate':
@@ -302,7 +308,7 @@ export default function PatientView() {
           v.stopListening();
           setModeBoth('busy');
         }
-        void translateLines(e);
+        void translateLines(e, token);
         break;
       case 'classify': {
         silence.current.on = false;
@@ -321,7 +327,7 @@ export default function PatientView() {
         } catch {
           /* too slow or offline: the rules read it as well as they can */
         }
-        dispatch({ type: 'classified', intent });
+        if (token === runToken.current) dispatch({ type: 'classified', intent });
         break;
       }
       case 'fetchStatus': {
@@ -404,6 +410,7 @@ export default function PatientView() {
   useEffect(() => {
     const v = new VoiceIO({
       onUtterance: (text, interrupted, heardLang) => {
+        turnStart.current = performance.now();
         silence.current.sec = 0;
         dispatch({ type: 'utterance', text, interrupted, lang: heardLang });
       },
@@ -419,6 +426,10 @@ export default function PatientView() {
       onMicProblem: (reason) => setMicNote(reason),
       onNote: (text) => console.info(text), // which speech service was used; never her words
     });
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('interruptions') === 'off') {
+      v.allowInterrupt = false;
+      v.autoPause = false;
+    }
     voice.current = v;
     // Load the browser's voices early (Chrome fills the list asynchronously).
     if ('speechSynthesis' in window) speechSynthesis.getVoices();
@@ -440,6 +451,7 @@ export default function PatientView() {
       for (const m of marks) {
         if (s.sec >= m && !s.fired.has(m)) {
           s.fired.add(m);
+          timing('quiet', performance.now() - quietStart.current);
           dispatch({ type: 'silence', seconds: m });
           break;
         }
@@ -593,7 +605,7 @@ export default function PatientView() {
       <div className="phone" aria-label="Patient screen">
         <div className="phone__notch" />
         <canvas ref={canvas} className="phone__wave" aria-hidden="true" />
-        <button type="button" className={`mic mic--${mode}`} aria-label={buttonLabel} onClick={onTap} disabled={mode === 'busy'}>
+        <button type="button" className={`mic mic--${mode}`} aria-label={buttonLabel} onClick={onTap} disabled={mode === 'busy' && !canPauseHelper(phase)}>
           <MicIcon mode={mode} />
         </button>
       </div>

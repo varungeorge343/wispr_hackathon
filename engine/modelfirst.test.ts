@@ -63,7 +63,7 @@ describe('English mixed into Hindi, written in English letters', () => {
 
   it('lists a complaint the model reports with the others, not as an afterthought', () => {
     const b = build({});
-    expect(b.summary_en).toBe('For 3 days: abdominal pain (severe), headache and insomnia (AI).');
+    expect(b.summary_en).toBe('Abdominal pain (severe, 3 days), headache and insomnia (AI).');
     expect(b.summary_patient).toContain('पेट में दर्द, सिर दर्द और नींद न आने की तकलीफ़');
     expect(b.summary_patient).not.toContain('साथ में');
   });

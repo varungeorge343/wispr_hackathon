@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-29T07:40:31.430323+00:00",
+  "generatedAt": "2026-12-13T07:53:35.780965+00:00",
   "title": "Design System: Voice Intake",
   "extensions": {
     "colorMeta": {
@@ -478,7 +478,7 @@
       "A four-state dot vocabulary for all status; dot diameter encodes confidence.",
       "One family (Mukta, self-hosted, Latin and Devanagari) across every role.",
       "Square-ish 6px corners, 1px hairline rules, one soft lift.",
-      "The patient surface has no words: a kolam line and one round button."
+      "The intake phone shows a kolam line and one round button. The Care screen uses written medicine instructions and audio."
     ],
     "rules": [
       {
@@ -520,12 +520,16 @@
       "Do use kaavi for the app's voice and indigo for hers, on the mic and the kolam line alike.",
       "Do repeat the root tokens in each view's own CSS file: the repo allows one stylesheet per view folder and no shared stylesheet, and `web/index.html` is frozen, so the page frame (body, view switch, `:root` custom properties) is restyled from `doctor.css` and the patient and demo files carry the same hex values literally.",
       "Do use tabular numerals for every time.",
-      "Do honour reduced motion: no transitions in the doctor view, no breathe or ring on the mic, a static kolam on the phone."
+      "Do honour reduced motion: no transitions in the doctor view, no breathe or ring on the mic, a static kolam on the phone.",
+      "Use a single column and 1.1rem text on Care. Put the reason first on each medicine card, followed by tabular timing, three solid or dashed dose tiles, a food pictogram and a full-width Listen button.",
+      "Mark a later addition with an indigo dot, the word “New” and an indigo-bordered block above the brief.",
+      "Mark an unread prescription field with the turmeric word “Confirm”.",
+      "Give prescribed, sold and left counts large numerals on the pharmacy counter. Reserve kaavi for Record sale."
     ],
     "donts": [
       "Don't use coloured pills, badges or tinted status rows; that is the EHR dashboard this world refuses.",
       "Don't use turmeric as a fill, highlight or decoration.",
-      "Don't add text, labels or captions to the patient phone screen.",
+      "Don't add text, labels or captions to the patient phone screen (the Care screen is separate and does carry words).",
       "Don't introduce a second typeface or system display font.",
       "Don't give a container more than the soft lift unless it is a dialog or the phone mock.",
       "Don't show that anything was removed from the brief."

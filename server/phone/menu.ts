@@ -1,5 +1,5 @@
 // Dev A: the menu of a call. Which patient is calling, what a spoken choice or a key means, and the two read-outs.
-import { type Lang, normalise, wordCount } from '../../engine/extract';
+import { type Lang, describesComplaint, hasNegation, normalise, wordCount } from '../../engine/extract';
 import type { Phase } from '../../engine/machine';
 import { instructionText } from '../../engine/prescription';
 import { PATIENT_APPOINTMENT_ID } from '../../shared/seed';
@@ -39,7 +39,7 @@ const KEYS: Partial<Record<Phase, Record<string, keyof typeof WORDS | '#'>>> = {
   thinkCheck: { '1': 'yes', '2': 'no', '#': '#' },
   think: { '2': 'no', '#': '#' },
   readback: { '1': 'yes', '2': 'no' },
-  edit: { '1': 'yes' },
+
   slot: { '1': 'morning', '2': 'evening' },
   postMenu: { '1': 'add', '2': 'withdraw' },
 };
@@ -75,9 +75,10 @@ const STORY_WORDS = 7;
 /** What she asked the menu for. Two at once is not guessed at: it may be the menu echoing back. */
 export function menuChoice(text: string): Choice | null {
   if (is(text, BYE)) return 'bye';
+  if (hasNegation(text)) return null;
   let found = (Object.keys(CHOICES) as (keyof typeof CHOICES)[]).filter((c) => holds(text, CHOICES[c]));
   // A long sentence is her starting on the problem, even if it mentions a medicine or a time.
-  if (wordCount(text) > STORY_WORDS) return found.filter((c) => c !== 'tell').length >= 2 ? null : 'tell';
+  if (wordCount(text) > STORY_WORDS) return describesComplaint(text) ? 'tell' : null;
   // "समय बताना" asks for the time.
   if (found.includes('time') || found.includes('medicines')) found = found.filter((c) => c !== 'tell');
   return found.length === 1 ? found[0] : null;

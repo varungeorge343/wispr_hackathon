@@ -16,7 +16,7 @@ export interface BankItem {
   privacy: 'none' | 'A' | 'B';
   order: number;
   topic_words: string[];
-  ask: { hi: string; en: string };
+  ask: Record<Lang | 'en', string>;
   applies_if?: string[];
 }
 
@@ -81,6 +81,7 @@ export interface Extraction {
   flags: string[];
   duration?: Duration;
   severity?: Severity;
+  details: Record<string, { since?: Duration; severity?: Severity }>;
   /** She refused or said she did not know. */
   declined?: boolean;
 }
@@ -99,6 +100,7 @@ for (const zero of [0x0966, 0x09e6, 0x0be6]) {
  */
 export function normalise(input: string): string {
   let t = input.normalize('NFD').replace(/़/g, '').normalize('NFC').toLowerCase();
+  t = t.replace(/don['’]t/g, 'do not').replace(/doesn['’]t/g, 'does not');
   t = t.replace(/ँ/g, 'ं');
   t = t.replace(/ी/g, 'ि').replace(/ू/g, 'ु'); // long and short i/u are often confused (बदबू / बदबु)
   t = t.replace(/[०-९০-৯௦-௯]/g, (d) => DIGITS[d] ?? d);
@@ -155,14 +157,14 @@ function blank(text: string, start: number, length: number): string {
 }
 
 const NEGATIONS = ['nahi', 'nahin', 'nai', 'na', 'नहीं', 'नही', 'ना', 'নেই', 'না', 'இல்லை', 'नाही', 'no', 'not', 'cannot', 'cant', 'never'];
-const NEG_SKIP = ['se', 'to', 'toh', 'bhi', 'hai', 'ka', 'ki', 'koi', 'से', 'तो', 'भी', 'है', 'का', 'की'];
+const NEG_SKIP = ['se', 'to', 'toh', 'bhi', 'hai', 'ka', 'ki', 'koi', 'से', 'तो', 'भी', 'है', 'का', 'की', 'हुआ', 'होता', 'हुई', 'आया', 'पडले', 'आला', 'होत', 'হয়', 'হয়েছে', 'হচ্ছে', 'করছে', 'வருவது', 'இருப்பது'];
 
 /** English puts it first: "no smell", "without any itching". */
-const BEFORE = ['no', 'without', 'नो'];
-const BEFORE_SKIP = ['bad', 'foul', 'any', 'more', 'such'];
+const BEFORE = ['not', 'never', 'without', 'no', 'नो'];
+const BEFORE_SKIP = ['have', 'a', 'had', 'any', 'bad', 'foul', 'more', 'such'];
 
 function negatedBefore(text: string, start: number): boolean {
-  const words = text.slice(0, start).trim().split(' ').filter(Boolean).slice(-3).reverse();
+  const words = text.slice(0, start).trim().split(' ').filter(Boolean).slice(-5).reverse();
   for (const w of words) {
     if (BEFORE.some((neg) => n(neg) === w)) return true;
     if (!BEFORE_SKIP.some((s) => n(s) === w)) return false;
@@ -200,7 +202,7 @@ export interface Clause {
   norm: string;
 }
 
-const CLAUSE_SPLIT = /[,.;!?।\n]+|\s+(?:aur|और|lekin|लेकिन|par phir|phir|फिर|and|but)\s+/i;
+const CLAUSE_SPLIT = /[,.;!?।\n]+|\s+(?:aur|और|lekin|लेकिन|par phir|phir|फिर|and|but|आणि|पण|আর|কিন্তু|மேலும்|மற்றும்|ஆனால்)\s+/i;
 
 export function splitClauses(text: string): Clause[] {
   return text
@@ -208,6 +210,32 @@ export function splitClauses(text: string): Clause[] {
     .map((c) => c.trim())
     .filter(Boolean)
     .map((orig) => ({ orig, norm: normalise(orig) }));
+}
+
+// Scope is carried across a conjunction until a new speaker/subject is named.
+const NON_PATIENT = [
+  'pati ko', 'पति को', 'my husband has', 'my wife has', 'my sister', 'my daughter', 'my mother', 'my friend', 'my brother', 'she has', 'she had', 'meri behen', 'meri bahan', 'meri sister',
+  'मेरी बहन', 'बहन को', 'अम्मा को', 'अक्का', 'அக்காவு', 'என் அக்கா', 'என் தங்கை', 'আমার দিদি', 'আমার বোন', 'माझ्या बहिण', 'माझी बहीण',
+  'movie', 'film', 'actress', 'he had', 'he has', 'my aunt', 'my cousin', 'do i have', 'does that mean', 'would i', 'what is', 'song', 'lyrics', 'character', 'if', 'what does', 'could i', 'can this', 'agar', 'अगर', 'यदि', 'যদি', 'जर',
+  'ஒருவேளை', 'என்ன செய்வ', 'வந்தால்', 'இருந்தால்', 'என்றால்', 'போனால்',
+  'battery', 'pipe', 'kettle', 'my phone', 'mera phone', 'bus', 'बस का', 'बस की', 'என் போன்', 'আমার ফোন', 'माझा फोन',
+];
+const NEW_SUBJECT = /^(?:i |mujhe |मुझे |मला |எனக்கு |আমার )/i;
+
+export function patientClauses(text: string): Clause[] {
+  const result: Clause[] = [];
+  for (const sentence of text.split(/[.!?।;\n]+/)) {
+    let excluded = false;
+    // In casual speech the return to "I" often has no conjunction or pause.
+    const separated = sentence.replace(/(இருக்கிறது|இருக்கிறேன்|হয়েছে|আছে|आहे)\s+(?=எனக்கு|আমার|मला)/g, '$1, ');
+    for (const c of splitClauses(separated)) {
+      if (NEW_SUBJECT.test(c.orig)) excluded = false;
+      const subject = c.orig.split(/\s+(?:while|waiting for|on my way to|after watching|while using)\s+/i)[0];
+      if (hasAny(normalise(subject), NON_PATIENT)) excluded = true;
+      if (!excluded) result.push(c);
+    }
+  }
+  return result;
 }
 
 const DECLINES = [
@@ -370,6 +398,23 @@ const INSIDE_PHRASE = new RegExp(
   'g',
 );
 
+// Only particles and intensity words can intervene between the site and the itch.
+// A different body part or complaint breaks the association.
+const ITCH_SITE = alternatives(['neeche', 'नीचे', 'वहाँ', 'wahan', 'उधर', 'udhar', 'योनि', 'yoni', 'vagina', 'vaginal area', 'private area', 'private parts', 'private part', 'प्राइवेट पार्ट', 'निजी अंग', 'जननांग']);
+const SITE_PARTICLE = alternatives(['ki taraf', 'की तरफ', 'me', 'mein', 'pe', 'par', 'ki', 'bhi', 'bahut', 'bohot', 'zyada', 'thodi', 'में', 'पर', 'की', 'भी', 'बहुत', 'ज़्यादा', 'थोड़ी']);
+const BEFORE_ITCH = new RegExp(`(?:^| )(${ITCH_SITE})(?: (?:${SITE_PARTICLE}))* $`);
+const AFTER_ITCH = new RegExp(`^ (?:in (?:the |my )?|around (?:the |my )?)(${ITCH_SITE})(?: |$)`);
+const BELOW_BODY_PART = /(?:^| )(?:ke|के|(?:ghutne|pet|kamar|gardan|घुटने|पेट|कमर|गर्दन) (?:se|से))$/;
+
+/** A recognition endpoint can land in the middle of “aur niche ... khujli”. */
+export function joinSpeechChunks(previous: string, next: string): string {
+  const last = splitClauses(previous).at(-1);
+  const nextWords = normalise(next);
+  const continuesSite = last && BEFORE_ITCH.exec(last.norm + ' ')?.index === 0
+    && GLOSSARY_BY_ID.get('itch')?.variants.some(v => positions(nextWords, v)[0] === 0);
+  return previous + (continuesSite ? ' ' : ', ') + next;
+}
+
 function findTerms(clause: string): { hits: TermHit[]; rest: string } {
   const lifted: string[] = [];
   let rest = ` ${clause}`.replace(INSIDE_PHRASE, (words) => (lifted.push(words.trim()), '')).slice(1);
@@ -379,9 +424,25 @@ function findTerms(clause: string): { hits: TermHit[]; rest: string } {
     for (const pos of positions(rest, variant, prefix)) {
       // Skip if the span was already taken by a longer phrase.
       if (rest.slice(pos, pos + variant.length).trim() !== variant) continue;
-      const negated = negatedAfter(rest, pos + variant.length) || negatedBefore(rest, pos);
-      rest = blank(rest, pos, variant.length);
       let id = entry.id;
+      let start = pos;
+      let end = pos + variant.length;
+      if (id === 'itch') {
+        const site = BEFORE_ITCH.exec(rest.slice(0, pos));
+        if (site && !BELOW_BODY_PART.test(rest.slice(0, site.index).trimEnd())) {
+          id = 'genital_itch';
+          start = site.index;
+        }
+        const after = AFTER_ITCH.exec(rest.slice(end));
+        if (after) {
+          id = 'genital_itch';
+          end += after[0].trimEnd().length;
+        }
+      } else if (id === 'genital_itch' && BELOW_BODY_PART.test(rest.slice(0, pos).trimEnd())) {
+        continue; // "ghutne ke neeche khujli" gives a different site.
+      }
+      const negated = negatedAfter(rest, end) || negatedBefore(rest, start);
+      rest = blank(rest, pos, variant.length);
       if (id === 'burning' && hasAny(clause, URINE_WORDS)) id = 'burning_urine';
       if (!hits.some((h) => h.id === id)) hits.push({ id, negated });
     }
@@ -406,7 +467,7 @@ export function readSeverity(text: string): Severity | undefined {
   const t = normalise(text);
   if (hasAny(t, SEVERITY_BLOCK)) return undefined;
   let found: Severity | undefined;
-  for (const [level, words] of SEVERITY) if (hasWord(t, words)) found = level;
+  for (const [level, words] of SEVERITY) if (affirmed(t, words, false)) found = level;
   return found;
 }
 
@@ -502,7 +563,7 @@ const QUOTE_ITEMS: Record<string, string[]> = {
   B6: ['copper t', 'mala d', 'garbh rokne', 'nasbandi', 'condom', 'कॉपर टी', 'नसबंदी', 'गर्भ रोकने'],
   B8: ['roz dawa', 'roz ki dawa', 'rozana dawa', 'roz goli', 'रोज़ दवा', 'रोज़ की दवा', 'रोज़ गोली'],
   B9: ['allergy', 'एलर्जी'],
-  S1: ['pati', 'husband', 'patidev', 'sambandh', 'पति', 'संबंध'],
+  S1: ['sambandh', 'संबंध', 'sexual contact'],
 };
 
 const DISCHARGE_CONTEXT = ['pani', 'paani', 'discharge', 'rang', 'पानी', 'रंग'];
@@ -526,8 +587,11 @@ export const NOT_UNDERSTOOD = {
 
 /** Extracts everything one utterance says. `known` are modules picked by earlier utterances. */
 export function extract(text: string, known: readonly string[] = []): Extraction {
-  const out: Extraction = { slots: {}, terms: [], modules: [], flags: [] };
-  const clauses = splitClauses(text);
+  const out: Extraction = { slots: {}, terms: [], modules: [], flags: [], details: {} };
+  const clauses = patientClauses(text);
+  for (const c of splitClauses(text)) {
+    if (hasAny(c.norm, ['pati ko', 'पति को', 'my husband has']) && findTerms(c.norm).hits.length) out.slots.S1 = quoteSlot('S1', c.orig);
+  }
   const modules = new Set(known);
   const rests: { clause: Clause; rest: string }[] = [];
 
@@ -540,6 +604,13 @@ export function extract(text: string, known: readonly string[] = []): Extraction
     const d = findDuration(clause.norm);
     if (d.duration && !hasAny(clause.norm, LAST_PERIOD)) out.duration = d.duration;
     const t = findTerms(d.rest);
+    const owners = t.hits.filter(h => !h.negated);
+    if (owners.length === 1) {
+      const owner = owners[0].id;
+      const since = hasAny(clause.norm, LAST_PERIOD) ? undefined : d.duration;
+      const severity = hasAny(clause.norm, SEVERITY_BLOCK) ? undefined : readSeverity(t.rest);
+      out.details[owner] = { ...out.details[owner], ...(since && { since }), ...(severity && { severity }) };
+    }
     for (const hit of t.hits) {
       if (!out.terms.some((h) => h.id === hit.id)) out.terms.push(hit);
       const entry = GLOSSARY_BY_ID.get(hit.id);
@@ -585,9 +656,8 @@ export function extract(text: string, known: readonly string[] = []): Extraction
     }
   }
 
-  const whole = normalise(text);
   for (const flag of FLAGS) {
-    if (flag.all_of.every((group) => affirmed(whole, group))) out.flags.push(flag.id);
+    if (flag.all_of.every((group) => clauses.some(c => affirmed(c.norm, group)))) out.flags.push(flag.id);
   }
   out.modules = [...modules].filter((m) => !known.includes(m));
   return out;
@@ -621,24 +691,23 @@ export function isYes(text: string): boolean {
   return startsWithAny(t, YES);
 }
 
-// Words that may surround a yes without changing it.
-const AROUND_YES = ['bhej', 'bhejo', 'bhejiye', 'de', 'do', 'dijiye', 'please', 'doctor', 'ko', 'ab', 'hai', 'ji', 'sab', 'bhai', 'didi', 'madam', 'it', 'now', 'send', 'sure',
-  'भेज', 'भेजो', 'भेजिए', 'दे', 'दो', 'दें', 'दीजिए', 'दीजिये', 'देना', 'dein', 'den', 'dena', 'डॉक्टर', 'को', 'अब', 'है', 'जी', 'सब', 'அனுப்புங்கள்', 'அனுப்பலாம்', 'পাঠান', 'পাঠিয়ে', 'দিন', 'পাঠাও', 'पाठवा', 'द्या', 'चालेल', 'आहे', 'आप', 'यही',
-  'aap', 'yahi', 'itna', 'hi', 'kar', 'sakte', 'hain', 'to', 'the', 'that', 'this', 'is', 'correct', 'right'];
+// Only an affirmative or an explicit instruction to send answers the disclosure question.
+const AFFIRM = ['haan', 'han', 'ha', 'haa', 'haanji', 'hanji', 'ji haan', 'हाँ', 'जी हाँ', 'yes', 'yeah', 'yep',
+  'ஆமா', 'ஆம்', 'ஆமாம்', 'হ্যাঁ', 'হাঁ', 'हो', 'होय', 'అవును', 'ಹೌದು', 'അതെ', 'હા', 'ਹਾਂ'];
+const SEND = ['send', 'send it', 'send it now', 'send it to the doctor', 'send kar do', 'bhej do', 'bhejo', 'bhej dijiye',
+  'bhej dein', 'bhej den', 'bhej dena', 'doctor ko bhej do', 'भेज दो', 'भेज दीजिए', 'भेज दीजिये', 'भेज दें', 'भेज देना',
+  'அனுப்புங்கள்', 'அனுப்பலாம்', 'পাঠান', 'পাঠিয়ে দিন', 'পাঠাও', 'पाठवा', 'पाठवून द्या', 'పంపండి', 'ಕಳುಹಿಸಿ', 'അയക്കൂ', 'મોકલો', 'ਭੇਜੋ'];
+const COURTESY = ['please', 'ji', 'जी', 'theek hai', 'ठीक है', 'yahi', 'यही', 'aap', 'సరే'];
+const consentForms = new Set([...AFFIRM, ...SEND, ...AFFIRM.flatMap(yes => [
+  ...SEND.map(send => yes + ' ' + send), yes + ' that is correct', yes + ' बरोबर आहे',
+])].map(normalise));
 
-/**
- * A yes that may send her words: nothing but yes words around it. "haan, lekin do mahine se hai" is a
- * correction, not consent.
- */
 export function isConsent(text: string): boolean {
-  // "bhej dijiye na" asks, it does not refuse.
-  const said = text.replace(/(dijiye|do|दीजिए|दो)\s+(na|ना)\s*[.!।]?\s*$/i, '$1');
-  if (!isYes(said) || hasNegation(said)) return false;
-  let rest = ` ${normalise(said)} `;
-  for (const p of [...YES, ...AROUND_YES].map(n).sort((a, b) => b.length - a.length)) {
-    while (rest.includes(` ${p} `)) rest = rest.replace(` ${p} `, ' ');
-  }
-  return !rest.trim();
+  if (/[?？]/.test(text)) return false;
+  let reply = normalise(text.replace(/(dijiye|do|दीजिए|दो)\s+(na|ना)\s*[.!।]?\s*$/i, '$1'));
+  if (hasNegation(reply)) return false;
+  for (const word of COURTESY) reply = (' ' + reply + ' ').split(' ' + n(word) + ' ').join(' ').trim();
+  return consentForms.has(reply);
 }
 
 /** True when a negating word appears anywhere in what was said. */
@@ -659,7 +728,7 @@ export function saysSomething(text: string): boolean {
 /** A complaint in it: a symptom, how long, or a red flag. Not a topic word alone ("pati" names a topic, not a problem). */
 export function describesComplaint(text: string): boolean {
   const ex = extract(text);
-  return ex.terms.some((t) => !t.negated) || Boolean(ex.duration) || ex.flags.length > 0;
+  return ex.terms.some((t) => !t.negated) || ex.flags.length > 0 || hasAny(normalise(text), ['neend nahi', 'नींद नहीं']);
 }
 
 // ---------- "are you alone?" ----------
@@ -676,7 +745,7 @@ export function aloneAnswer(text: string): 'alone' | 'not_alone' | 'unclear' {
   if (hasAny(t, NOBODY)) return 'alone';
   if (hasAny(t, SOMEONE)) return 'not_alone';
   if (hasAny(t, ALONE)) return 'alone';
-  if (isYes(text)) return 'alone';
+  if (!/[?？]/.test(text) && YES.some(w => n(w) === t)) return 'alone';
   if (isNo(text)) return 'not_alone';
   return 'unclear';
 }

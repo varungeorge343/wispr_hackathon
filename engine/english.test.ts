@@ -32,10 +32,10 @@ describe('her words read through their English', () => {
     expect(fever).toMatchObject({ confidence: 'Low', source: 'model', her_phrase: 'fever' });
   });
 
-  it('flags the doctor for a red flag said in any language', () => {
+  it('keeps translated findings for confirmation without independently raising urgency', () => {
     const brief = buildBrief(intake('నేను చాలా రక్తస్రావం మరియు మూర్ఛపోయాను', 'I am bleeding heavily and I fainted'), 'a');
-    expect(brief.urgent_flag).toBe(true);
-    expect(brief.urgent_reason).toContain('heavy bleeding');
+    expect(brief.urgent_flag).toBe(false);
+    expect(brief.terms.some(t => t.clinical_term === 'heavy bleeding')).toBe(true);
   });
 
   it('keeps her own words first: Hindi the rules read is not overridden by a translation', () => {
@@ -67,8 +67,8 @@ describe('what the model read before the follow-up', () => {
     expect(covered.find((c) => c.item_id === 'C2')?.answer).toContain('not understood'); // until the read-back fills it
   });
 
-  it('a red flag it names flags the doctor, and an id it was never given does nothing', () => {
-    expect(buildBrief(read({ flags: ['fainting'] }), 'a').urgent_flag).toBe(true);
+  it('ignores a model-only flag and an unknown topic ID', () => {
+    expect(buildBrief(read({ flags: ['fainting'] }), 'a').urgent_flag).toBe(false);
     expect(buildBrief(read({ covered: ['ZZ9'] }), 'a').coverage.some((c) => c.item_id === 'ZZ9')).toBe(false);
   });
 });

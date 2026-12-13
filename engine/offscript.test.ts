@@ -161,7 +161,7 @@ describe('when the server cannot take it', () => {
     expect(r.state.phase).toBe('postMenu');
   });
 
-  it('with the model on, she hears a holding line while it reads', () => {
+  it('with the model on, waits quietly and then reads the summary', () => {
     let s = initialState('hi', 'apt-sunita', true);
     s = step(s, { type: 'tap' }).state;
     s = step(s, { type: 'status', status: { status: 'none' } }).state;
@@ -172,7 +172,10 @@ describe('when the server cannot take it', () => {
     for (const ev of events) ({ state: s, effects: last } = step(s, ev));
     expect(s.phase).toBe('summarising');
     const enrich = last.find((e) => e.type === 'enrich');
-    expect(enrich?.type === 'enrich' && enrich.hold.text).toBe('एक पल।');
+    expect(enrich).toBeDefined();
+    expect(enrich).not.toHaveProperty('hold');
+    expect(last.some(e => e.type === 'say')).toBe(false);
+    expect(said(step(s, { type: 'enriched', result: null }).effects, 'summary')).toHaveLength(1);
   });
 });
 
@@ -236,5 +239,51 @@ describe('a request to wait at "are you alone?"', () => {
     const r = run('mujhe khujli hai aur dard bhi stop nahi hota');
     expect(ended(r.effects)).toBeUndefined();
     expect(r.state.data.utterances).toHaveLength(1);
+  });
+});
+
+describe('itching with a stated site', () => {
+  for (const story of [
+    'pet me dard aur niche khujli',
+    'पेट में दर्द और नीचे भी खुजली',
+    'private part mein bahut khujali aur pet me dard',
+    'pet me dard aur नीचे itching',
+    'kal se niche khujli aur pet me dard',
+    'नीचे की तरफ बहुत खुजली होती है और पेट में दर्द है',
+    'itching in my private parts and stomach pain',
+  ]) {
+    it(story, () => {
+      const data = { ...emptyIntake('hi'), utterances: [story] };
+      const b = buildBrief(data, 'a');
+      expect(b.terms.map(t => t.clinical_term).sort()).toEqual(['abdominal pain', 'genital itching']);
+      expect(b.summary_patient).toContain('नीचे खुजली');
+      expect(b.summary_en).toMatch(/genital itching/i);
+      expect(b.coverage.find(c => c.item_id === 'D4')?.answer).toBe('Genital itching');
+    });
+  }
+  it('keeps the location when speech recognition ends a chunk just after “niche”', () => {
+    const r = run('haan', 'pet me dard aur niche', 'khujli hai', 'bas', 'bas', 'bas');
+    expect(summaryEn(r.effects)).toBe('Abdominal pain and genital itching.');
+  });
+  it('keeps the stated site when the helpers return only the word itching', () => {
+    const data = { ...emptyIntake('hi'), utterances: ['pet me dard aur niche khujli'],
+      english: ['stomach pain and itching'],
+      ai: { symptoms: [{ clinical_term: 'itching', her_phrase: 'itching', quote: 'khujli' }], slots: {} } };
+    const b = buildBrief(data, 'a');
+    expect(b.terms.map(t => t.clinical_term)).toEqual(['abdominal pain', 'genital itching']);
+    expect(b.summary_en).toBe('Abdominal pain and genital itching.');
+  });
+  it('keeps a shortened model quote inside the original denial', () => {
+    const b = buildBrief({ ...emptyIntake('hi'), utterances: ['pet me dard aur niche khujli nahi'],
+      ai: { symptoms: [{ clinical_term: 'itching', her_phrase: 'itch', quote: 'khujli' }], slots: {} } }, 'a');
+    expect(b.terms.map(t => t.clinical_term)).toEqual(['abdominal pain']);
+  });
+  it('keeps independently reported itching elsewhere', () => {
+    const b = buildBrief({ ...emptyIntake('hi'), utterances: ['niche bhi khujli aur haath me khujli'] }, 'a');
+    expect(b.terms.map(t => t.clinical_term)).toEqual(['genital itching', 'itching']);
+  });
+  it.each(['niche pet me dard aur khujli', 'ghutne ke niche khujli', 'नीचे दर्द और हाथ में खुजली', 'pet me dard aur niche bhi khujli nahi', 'itching below my knee'])('does not assign a genital complaint for %s', story => {
+    const b = buildBrief({ ...emptyIntake('hi'), utterances: [story] }, 'a');
+    expect(b.terms.map(t => t.clinical_term)).not.toContain('genital itching');
   });
 });

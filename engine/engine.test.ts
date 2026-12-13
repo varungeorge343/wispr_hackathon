@@ -94,7 +94,7 @@ describe('your voice test (testing/v1)', () => {
     d.answers = [{ index: 1, itemIds: ['C5', 'C7'] }];
     const brief = buildBrief(d, 'a');
     expect(answer(brief, 'C5')).toBe('Answered, not understood: ask her');
-    expect(answer(brief, 'C7')).toBe('Answered, not understood: ask her');
+    expect(status(brief, 'C7')).toBe('not_asked');
     d.utterances[1] = 'pata nahi';
     expect(status(buildBrief(d, 'a'), 'C5')).toBe('did_not_share');
     d.utterances[1] = 'badh raha hai';
@@ -158,7 +158,7 @@ describe('summary and edits', () => {
 
   it('builds both summaries from templates and glossary terms', () => {
     const brief = buildBrief(scenarioA(), 'apt-sunita');
-    expect(brief.summary_en).toContain('For 3 weeks: vaginal discharge and itching, severe.');
+    expect(brief.summary_en).toContain('Vaginal discharge (3 weeks) and itching (severe).');
     expect(brief.summary_en).toContain('Getting worse.');
     expect(brief.summary_en).toContain('Discharge is yellowish.');
     expect(brief.summary_patient).toContain('तीन हफ़्ते से');
@@ -171,7 +171,7 @@ describe('summary and edits', () => {
     expect(brief.summary_patient).toContain('नीचे से पानी आने');
     expect(brief.summary_patient).not.toContain('सफ़ेद पानी');
     expect(brief.summary_patient).toContain('पानी पीला-सा है');
-    expect(brief.summary_en).toContain('vaginal discharge');
+    expect(brief.summary_en.toLowerCase()).toContain('vaginal discharge');
     expect(brief.summary_en).toContain('Discharge is yellowish.');
   });
 
@@ -193,9 +193,9 @@ describe('summary and edits', () => {
     const { data, changed } = applyEdit(intakeOf(SUNITA), 'do mahine, teen hafte nahi');
     expect(changed).toBe(true);
     const brief = buildBrief(data, 'a');
-    expect(brief.summary_en).toContain('For 2 months');
+    expect(brief.summary_en).toContain('Vaginal discharge (2 months)');
     expect(brief.summary_patient).toContain('दो महीने से');
-    expect(brief.coverage.find((c) => c.item_id === 'C2')?.answer).toBe('2 months');
+    expect(brief.coverage.find((c) => c.item_id === 'C2')?.answer).toBe('Vaginal discharge: 2 months');
   });
 
   it('removing a term drops it from both summaries and the term list', () => {
@@ -232,10 +232,10 @@ describe('machine', () => {
   const quiet: Event = { type: 'silence', seconds: 4 };
   const opened = () => run(initialState('hi', 'a'), START).state;
 
-  it('does not pause on a greeting: only a different voice or her own tap does', () => {
+  it('keeps listening through a greeting or a change in voice', () => {
     const before = run(opened(), [heard(SUNITA)]).state;
     expect(step(before, heard('namaste')).state.paused).toBe(false);
-    expect(step(before, { type: 'secondVoice' }).state.paused).toBe(true);
+    expect(step(before, { type: 'secondVoice' })).toEqual({ state: before, effects: [] });
   });
 
   it('stays silent through pauses in the open answer', () => {
@@ -361,9 +361,9 @@ describe('machine', () => {
     expect(says(cut.effects)).toEqual(['summary_outro']);
   });
 
-  it('pauses on a second voice and resumes with the last question (scenario D)', () => {
+  it('honours a manual pause and resumes with the last question', () => {
     let r = run(initialState('hi', 'a'), START);
-    r = run(r.state, [{ type: 'secondVoice' }]);
+    r = run(r.state, [{ type: 'tap' }]);
     expect(r.state.paused).toBe(true);
     expect(r.effects).toEqual([{ type: 'stop' }]);
     expect(step(r.state, { type: 'utterance', text: 'husband talking' }).effects).toEqual([]);

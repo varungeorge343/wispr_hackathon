@@ -36,12 +36,8 @@ export function buildFollowUp(coverage: CoverageItem[], lang: Lang, asked: reado
   if (!itemIds.length) return null;
   const group = BANK_BY_ID.get(itemIds[0])!.group;
 
-  // Item questions exist in Hindi and English; other languages get one line for the leading group.
-  const build = (l: Lang | 'en') => {
-    const question = l === 'hi' || l === 'en' ? itemIds.map((id) => BANK_BY_ID.get(id)!.ask[l]).join(' ') : LINES[`followup_${group}`][l];
-    return `${LINES.followup_intro[l]} ${question}`;
-  };
-  const en = lang === 'hi' ? build('en') : `${LINES.followup_intro.en} ${LINES[`followup_${group}`].en}`;
+  const build = (l: Lang | 'en') => [LINES.followup_intro[l], ...itemIds.map(id => BANK_BY_ID.get(id)!.ask[l])].join(' ');
+  const en = build('en');
   return { text: build(lang), en, group, itemIds };
 }
 

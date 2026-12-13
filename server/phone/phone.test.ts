@@ -275,6 +275,46 @@ describe('a call', () => {
     p.end();
   });
 
+  it('keeps a privacy answer and an edit-mode yes from authorizing disclosure', async () => {
+    const p = phone();
+    await toReadback(p);
+    await p.say('अकेली हूँ');
+    expect(p.store.doctorBrief('apt-sunita').code).toBe(404);
+    await p.key('2');
+    await p.say('हाँ');
+    expect(p.store.doctorBrief('apt-sunita').code).toBe(404);
+    await p.say('हाँ भेज दो');
+    expect(p.store.status('apt-sunita').body.status).toBe('locked');
+    expect(p.said.filter(line => line === lines.sent.hi)).toHaveLength(1);
+    p.end();
+  });
+
+  it('ignores an extraction completed after a privacy key, then retries on wake', async () => {
+    let release!: () => void;
+    let calls = 0;
+    const p = phone(undefined, undefined, server(), async () => {
+      if (++calls === 1) await new Promise<void>(r => { release = r; });
+      return { code: 502, body: {} };
+    });
+    await p.start();
+    await p.key('1');
+    await p.key('1');
+    await p.say('बहुत खुजली है');
+    for (let i = 0; i < 3; i++) await p.key('#');
+    expect(calls).toBe(1);
+    await p.key('0');
+    const written = vi.mocked(p.speech.transcribe).mock.calls.length;
+    await p.say('हाँ');
+    release();
+    await p.tick(5000);
+    expect(p.speech.transcribe).toHaveBeenCalledTimes(written);
+    expect(p.said).not.toContain(lines.summary_intro.hi);
+    await p.key('5');
+    expect(calls).toBe(2);
+    expect(p.said).toContain(lines.summary_intro.hi);
+    p.end();
+  });
+
   it('does not send on a 1 pressed over the summary, before the question', async () => {
     const p = phone();
     await toReadback(p);

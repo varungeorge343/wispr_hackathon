@@ -48,10 +48,10 @@ describe('booking safety', () => {
     expect(says(step(back.state, heard('haan')).effects)).toEqual(['offer_slots']);
   });
 
-  it('repeats the same-day line after booking an urgent patient', () => {
+  it('confirms booking once after the earlier urgent warning', () => {
     const s = offer('bahut zyada khoon aa raha hai aur chakkar aate hain');
     const booked = run(s, heard('pehla'), { type: 'booked', ok: true });
-    expect(says(booked.effects)).toEqual(['booked_0', 'urgent']);
+    expect(says(booked.effects)).toEqual(['booked_0']);
   });
 });
 
@@ -106,11 +106,11 @@ describe('natural consent', () => {
 });
 
 describe('an addition the rules cannot read', () => {
-  it('reaches the doctor in her words', () => {
+  it('keeps the patient wording in her own field', () => {
     const intake = (text: string) => buildBrief({ ...emptyIntake('hi'), utterances: [text] }, 'a');
     const merged = mergeAddition(intake('bukhar hai'), intake('mera ghar door hai'));
-    expect(merged.summary_en).toContain('Added later: In her words:');
-    expect(merged.summary_en).toContain('mera ghar door hai');
-    expect(merged.summary_en).not.toContain('not understood');
+    expect(merged.summary_patient).toContain('mera ghar door hai');
+    expect(merged.summary_en).not.toContain('mera ghar door hai');
+    expect(merged.summary_en).toContain('not understood');
   });
 });

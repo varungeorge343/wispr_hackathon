@@ -31,7 +31,7 @@ describe('without a key', () => {
     const ex = extract(SAID[0]);
     expect(ex.terms.map((t) => t.id)).toContain('abdominal_pain');
     expect(ex.severity).toBe('Severe');
-    expect(brief.summary_en).toBe('For 3 days: abdominal pain and vaginal discharge, severe. Discharge is white.');
+    expect(brief.summary_en).toBe('Abdominal pain (severe, 3 days) and vaginal discharge. Discharge is white.');
   });
 
   it('keeps "I do not know" for a topic even when another topic asked with it is answered later', () => {
@@ -40,7 +40,7 @@ describe('without a key', () => {
   });
 
   it('does not read the white colour back a second time', () => {
-    expect(brief.summary_patient).toBe('आपको तीन दिन से पेट में दर्द और नीचे सफ़ेद पानी की तकलीफ़ है, तकलीफ़ बहुत ज़्यादा है।');
+    expect(brief.summary_patient).toBe('आपको तीन दिन से पेट में दर्द और नीचे सफ़ेद पानी की तकलीफ़ है। पेट में दर्द बहुत ज़्यादा है।');
   });
 });
 
@@ -48,7 +48,7 @@ describe('with the record from the model', () => {
   const brief = buildBrief({ ...intake, ai: cleanAiResult(REPLY, SAID) }, 'a');
 
   it('says each symptom once, with how bad on the one it belongs to', () => {
-    expect(brief.summary_en).toBe('For 3 days: abdominal pain (severe) and vaginal discharge. Discharge is white.');
+    expect(brief.summary_en).toBe('Abdominal pain (severe, 3 days) and vaginal discharge. Discharge is white.');
     expect(brief.summary_patient).toBe('आपको तीन दिन से पेट में दर्द और नीचे सफ़ेद पानी की तकलीफ़ है। पेट में दर्द बहुत ज़्यादा है।');
     expect(brief.terms.map((t) => t.clinical_term)).toEqual(['abdominal pain', 'vaginal discharge']);
   });
@@ -84,7 +84,7 @@ describe('with the record from the model', () => {
     const said = ['teen din se pet mein dard hai, raat ko neend nahi aati'];
     const reply = { symptoms: [symptom('abdominal pain', 'pet mein dard'), symptom('difficulty sleeping', 'raat ko neend nahi aati', { her_phrase: 'neend nahi aati' })] };
     const b = buildBrief({ ...emptyIntake('hi'), utterances: said, ai: cleanAiResult(reply, said) }, 'a');
-    expect(b.summary_en).toBe('For 3 days: abdominal pain and difficulty sleeping (AI).');
+    expect(b.summary_en).toBe('Abdominal pain (3 days) and difficulty sleeping (AI).');
     expect(b.summary_patient).toBe('आपको तीन दिन से पेट में दर्द की तकलीफ़ है। आपने कहा: raat ko neend nahi aati।');
     expect(row(b, 'C1')?.answer).toBe('Abdominal pain, difficulty sleeping (AI)');
   });
@@ -121,14 +121,14 @@ describe('with the record from the model', () => {
     const said = ['do hafte se kamar ke neeche bahut dard hai aur neend nahi aati'];
     const reply = { symptoms: [symptom('lower back pain', 'kamar ke neeche bahut dard', { location: 'lower back', location_quote: 'kamar ke neeche', severity_quote: 'bahut' }), symptom('insomnia', 'neend nahi aati')] };
     const b = buildBrief({ ...emptyIntake('hi'), utterances: said, ai: cleanAiResult(reply, said) }, 'a');
-    expect(b.summary_en).toBe('For 2 weeks: pain in the lower back (severe) and insomnia (AI).');
+    expect(b.summary_en).toBe('Pain in the lower back (severe, 2 weeks) and insomnia (AI).');
     expect(b.summary_patient).toBe('आपको दो हफ़्ते से kamar ke neeche bahut dard की तकलीफ़ है। आपने कहा: neend nahi aati।');
   });
 
   it('hears how bad from the words naming the complaint, even if the model does not point to them', () => {
     const forgot = { symptoms: [symptom('abdominal pain', 'पेट में बहुत दर्द'), symptom('vaginal discharge', 'सफेद पानी')] };
     const b = buildBrief({ ...intake, ai: cleanAiResult(forgot, SAID) }, 'a');
-    expect(b.summary_en).toBe('For 3 days: abdominal pain (severe) and vaginal discharge. Discharge is white.');
+    expect(b.summary_en).toBe('Abdominal pain (severe, 3 days) and vaginal discharge. Discharge is white.');
   });
 
   it('never reports a fever, or another topic, from how long a different complaint has lasted', () => {

@@ -3,13 +3,11 @@
 // the browser's own speech takes over.
 /** Any language Sarvam can hear, by its short code. */
 type Lang = string;
-import { api } from '../demoSession';
+import { timedApi as api } from './timing';
 
 const TIMEOUT_MS = 6000;
 /** The listening service takes at most 30 seconds, so a longer turn is recorded in pieces. */
 const PIECE_MS = 28_000;
-/** Older pieces of a very long turn (mostly silence) are let go. */
-const KEPT_PIECES = 3;
 
 /** One turn of hers being recorded. */
 export class Clip {
@@ -30,7 +28,6 @@ export class Clip {
         recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
       }),
     );
-    if (this.pieces.length > KEPT_PIECES) this.pieces.shift();
     recorder.start();
     this.recorder = recorder;
     this.timer = setTimeout(() => {
@@ -58,11 +55,12 @@ export interface Heard {
   lang?: Lang;
 }
 
-export async function transcribe(pieces: Blob[], lang: Lang | 'auto'): Promise<Heard | null> {
+export async function transcribe(pieces: Blob[], lang: Lang | 'auto', active = () => true): Promise<Heard | null> {
   try {
     let text = '';
     let heard: Lang | undefined;
     for (const piece of pieces) {
+      if (!active()) return null;
       const res = await api(`/api/ai/stt?lang=${lang}`, {
         method: 'POST',
         headers: { 'Content-Type': piece.type.split(';')[0] || 'audio/webm' },

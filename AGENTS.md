@@ -30,7 +30,7 @@ One screen, no login, one tab per workflow: `/patient`, `/care` (choose Sunita, 
 4. At the read-back say `nahi`, then `do mahine, teen hafte nahi` (corrects the duration), then `haan`.
 5. **Doctor** page: badge "Intake ready, unlocks 4:20". **Demo panel**: clock 4:21. **Doctor**: open Sunita's brief, then End consultation. `GET /api/doctor/brief/apt-sunita` now returns 404.
 
-The same flow is in `README.md`; change both together. It is kept simple so it also works without a key. Voice commands: `ruko`, `dobara`, `band karo`; a clearly different voice pauses.
+The same flow is in `README.md`; change both together. It is kept simple so it also works without a key. Voice commands: `ruko`, `dobara`, `band karo`; automatic pausing on a different voice is temporarily disabled.
 
 **Whole visit:** Reset, tick **Sunita not booked yet** on the Demo panel, speak the flow above and answer the time offer with `subah`. Add `peshab mein jalan bhi hai` on **My care**, jump to 9:51 tomorrow, and on **Doctor** open the brief (marked New), use the example prescription, save and end. **Care** then shows the medicines and **Pharmacist** records part sales.
 
@@ -109,5 +109,5 @@ Status is a dot, never a coloured pill. Check the rendered result at desktop (14
 - Chrome speech recognition sends audio to Google, and key mode also sends it to Sarvam, so both are for the demo only. Production plan: private Sarvam or self-hosted AI4Bharat models.
 - The starting language is set by location (Demo panel). It switches if she answers in another: by voice without a key only between Hindi and Marathi; with a key Saaras detects it.
 - Without a model, only listed phrases are understood; the rest reaches the doctor as "not understood: ask her".
-- The second-voice check compares pitch and loudness only. Similar voices and most talking-over are missed, and her own voice can trigger it.
+- The suspended second-voice pause uses a pitch and loudness check. Similar voices and most talking-over are missed, and her own voice can trigger it.
 - The question bank and glossary are not clinically validated.

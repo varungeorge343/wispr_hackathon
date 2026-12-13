@@ -180,7 +180,7 @@ describe('going on in a language the app has no lines of its own for', () => {
       reply(TELUGU_YES, 'te'),
       classified('proceed'),
       lines('te', { open_question: 'చెప్పండి', greeting: 'g', not_alone: 'n' }),
-      lines('te', { anything_else: 'ఇంకేమైనా?', followup_intro: 'మీకు ఇష్టమైతేనే చెప్పండి.', followup_problem: 'ఇది ఎప్పటి నుండి ఉంది?', followup_associated: 'దీనితో పాటు ఏమి జరుగుతుంది?', followup_health: 'మీ ఆరోగ్యం గురించి చెప్పండి.', regather: 'ఇంకా చెప్పాలా?', summary_intro: 'డాక్టర్‌కు ఇది చెబుతాను:', summary_outro: 'పంపమంటారా?', what_change: 'ఏమి మార్చాలి?', sent: 'పంపాను.' }),
+      lines('te', { anything_else: 'ఇంకేమైనా?', followup_intro: 'మీకు ఇష్టమైతేనే చెప్పండి.', ask_C2: 'ఇది ఎప్పటి నుండి ఉంది?', ask_C3: 'ఎంత ఇబ్బందిగా ఉంది?', followup_associated: 'దీనితో పాటు ఏమి జరుగుతుంది?', followup_health: 'మీ ఆరోగ్యం గురించి చెప్పండి.', regather: 'ఇంకా చెప్పాలా?', summary_intro: 'డాక్టర్‌కు ఇది చెబుతాను:', summary_outro: 'పంపమంటారా?', what_change: 'ఏమి మార్చాలి?', sent: 'పంపాను.' }),
     );
   }
 

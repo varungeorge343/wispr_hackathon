@@ -1,7 +1,7 @@
 // Dev A: one phone call. It runs the same conversation machine as the web app and carries out its
 // effects over the call: speak, listen, call the store. Nothing said, heard or dialled is ever logged.
 import type { Lang } from '../../engine/extract';
-import { type Effect, type Event, type MachineState, type Phase, initialState, step } from '../../engine/machine';
+import { type Effect, type Event, type MachineState, type Phase, canPauseHelper, initialState, step } from '../../engine/machine';
 import type { AiResult } from '../../shared/types';
 import type { createIntent } from '../intent';
 import type { createTranslator } from '../lines';
@@ -103,6 +103,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
   let stage: 'starting' | 'menu' | 'intake' = 'starting';
   let machine: MachineState | undefined;
   let closed = false;
+  let privacyGeneration = 0;
 
   let queue: Task[] = [];
   let running = false;
@@ -288,6 +289,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
     const r = step(machine, ev);
     machine = r.state;
     if (r.effects.some((e) => e.type === 'stop')) {
+      privacyGeneration++;
       // Pause: stop talking and listening until she presses a key.
       cut();
       queue = [];
@@ -297,7 +299,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
       // The web app shows that it paused; on a call she has to be told. Only a key wakes it: nothing from
       // a paused turn is heard or sent, as someone else may be talking.
       turn.reset();
-      if (machine.phase !== 'waitAlone') push(own('paused'));
+      if (!canPauseHelper(machine.phase) && machine.phase !== 'waitAlone') push(own('paused'));
       return;
     }
     const tasks: Task[] = [];
@@ -317,6 +319,8 @@ export function createCall(socket: Socket, deps: CallDeps) {
   }
 
   async function perform(t: Task) {
+    const generation = privacyGeneration;
+    const active = () => !closed && generation === privacyGeneration;
     switch (t.type) {
       case 'line':
         await speak(t);
@@ -334,9 +338,10 @@ export function createCall(socket: Socket, deps: CallDeps) {
         listening = false;
         silence.on = false;
         await Promise.all(englishPending);
+        if (!active()) break;
         const english = t.utterances.map((_, i) => machine?.data.english?.[i] || null);
         const r = await extract({ utterances: t.utterances, english, lang: t.lang, known: t.known }, env);
-        dispatch({ type: 'enriched', result: r.code === 200 ? (r.body as { result: AiResult }).result : null });
+        if (active()) dispatch({ type: 'enriched', result: r.code === 200 ? (r.body as { result: AiResult }).result : null });
         break;
       }
       case 'toEnglish': {
@@ -344,7 +349,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
         const job: Promise<void> = translate({ lang: t.lang, direction: 'to_en', items: [{ key: 'said', text: t.text }] }, env).then((r) => {
           englishPending.delete(job);
           const text = r.code === 200 ? ((r.body as { lines: Record<string, string> }).lines.said ?? null) : null;
-          dispatch({ type: 'english', index: t.index, source: t.text, text });
+          if (active()) dispatch({ type: 'english', index: t.index, source: t.text, text });
         });
         englishPending.add(job);
         break;
@@ -354,7 +359,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
         listening = false;
         silence.on = false;
         const [r] = await Promise.all([understand({ utterances: t.utterances, lang: t.lang }, env), ...englishPending]);
-        dispatch({ type: 'understood', result: r.code === 200 ? ((r.body as { result: Understood }).result ?? null) : null });
+        if (active()) dispatch({ type: 'understood', result: r.code === 200 ? ((r.body as { result: Understood }).result ?? null) : null });
         break;
       }
       case 'classify': {
@@ -362,15 +367,16 @@ export function createCall(socket: Socket, deps: CallDeps) {
         listening = false;
         silence.on = false;
         const r = await classify({ text: t.text, kind: t.kind, lang: t.lang }, env);
-        dispatch({ type: 'classified', intent: r.code === 200 ? ((r.body as { intent?: string }).intent ?? null) : null });
+        if (active()) dispatch({ type: 'classified', intent: r.code === 200 ? ((r.body as { intent?: string }).intent ?? null) : null });
         break;
       }
       case 'translate': {
-        for (const items of [t.items, t.rest]) {
+        for (const items of [t.items, ...Array.from({ length: Math.ceil(t.rest.length / 32) }, (_, i) => t.rest.slice(i * 32, (i + 1) * 32))]) {
+          if (!active()) break;
           if (!items.length) continue;
           const r = await translate({ lang: t.lang, items, fixed: t.fixed }, env);
           const body = r.code === 200 ? (r.body as { lines: Record<string, string>; failed?: string[] }) : null;
-          dispatch({ type: 'lines', lang: t.lang, lines: body?.lines ?? {}, failed: body ? (body.failed ?? []) : items.map((i) => i.key) });
+          if (active()) dispatch({ type: 'lines', lang: t.lang, lines: body?.lines ?? {}, failed: body ? (body.failed ?? []) : items.map((i) => i.key) });
         }
         break;
       }
@@ -455,6 +461,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
   function key(digit: string) {
     idle = 0;
     if (stage === 'starting') return;
+    if (machine && !machine.paused && digit === '0' && canPauseHelper(machine.phase)) return dispatch({ type: 'tap' });
     if (current && !current.interruptible) return; // privacy, consent and closing lines are heard in full
     const over = Boolean(current) && !current!.afterQuestion;
     cut();
@@ -475,6 +482,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
 
   function hear(said: Buffer) {
     pending++;
+    const generation = privacyGeneration;
     const asked = stage;
     const l = machine?.lang ?? lang;
     const over = barged;
@@ -482,7 +490,7 @@ export function createCall(socket: Socket, deps: CallDeps) {
     inTurn(async () => {
       const r = await written;
       pending--;
-      if (closed || asked !== stage) return; // a key or an ending got there first
+      if (closed || asked !== stage || generation !== privacyGeneration || machine?.paused) return; // a key or an ending got there first
       const body = r.body as { text?: string };
       const text = r.code === 200 ? (body.text ?? '') : '';
       if (text) {

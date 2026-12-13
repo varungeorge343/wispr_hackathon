@@ -5,10 +5,8 @@
 // doctor" is dropped. The model writes no summaries: in testing its free text added facts she never said.
 import type { AiResult, AiSymptom } from '../shared/types';
 import script from './script.json';
-import { BANK_BY_ID, type Clause, type Duration, type Lang, extract, hasAny, hasNegation, normalise, readSeverity, splitClauses } from './extract';
+import { GLOSSARY_BY_ID, patientClauses, BANK_BY_ID, type Clause, type Duration, type Lang, extract, hasAny, hasNegation, normalise, readSeverity, splitClauses } from './extract';
 
-// Devanagari, Bengali and Tamil blocks.
-const INDIC = /[ऀ-ॿঀ-৿஀-௿]/;
 
 function text(v: unknown, max: number): string | undefined {
   if (typeof v !== 'string') return undefined;
@@ -17,7 +15,7 @@ function text(v: unknown, max: number): string | undefined {
 }
 const english = (v: unknown, max: number) => {
   const t = text(v, max);
-  return t && !INDIC.test(t) ? t : undefined;
+  return t && /^[\p{Script=Latin}\p{N}\p{P}\p{Zs}]+$/u.test(t) ? t : undefined;
 };
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const list = (v: unknown, max: number): unknown[] => (Array.isArray(v) ? v.slice(0, max) : []);
@@ -104,6 +102,41 @@ function englishDuration(english: string): Duration | undefined {
   return found.size === 1 ? [...found.values()][0] : undefined;
 }
 
+// Model-only names need independent evidence for their meaning. Unknown mappings stay unconfirmed.
+const MODEL_NAMES: [RegExp, string[]][] = [
+  [/^(insomnia|difficulty sleeping|sleep disturbance)$/i, ['cannot sleep', 'unable to sleep', 'neend nahi', 'नींद न', 'नींद नहीं', 'सो नहीं पा', 'कैन नॉट एबल टू स्लीप']],
+  [/^(pelvic heaviness|heaviness)$/i, ['bhari bhari', 'भारी भारी']],
+  [/^unusual (genital )?sensation$/i, ['ajeeb', 'अजीब']],
+  [/^headache$/i, ['सर भारी', 'सिर भारी', 'தலைவலி']],
+  [/^fever$/i, ['జ్వరం']],
+  [/^(lower back pain|abdominal pain)$/i, ['kamar', 'வயிற்று வலி']],
+];
+
+function supportsName(name: string, evidence: string): boolean {
+  const t = normalise(evidence);
+  if ((' ' + t + ' ').includes(' ' + normalise(name) + ' ')) return true;
+  const labels = extract(evidence).terms.filter(h => !h.negated).map(h => GLOSSARY_BY_ID.get(h.id)?.clinical_term.toLowerCase());
+  return labels.includes(name.toLowerCase()) || MODEL_NAMES.some(([label, words]) => label.test(name) && hasAny(t, words));
+}
+
+function nameInContext(name: string, quote: string, contexts: Clause[]): boolean {
+  const ids = extract(quote).terms.map(t => t.id);
+  return contexts.some(c => {
+    // A quote can leave out both the site and the denial in “niche khujli nahi”.
+    const hits = extract(c.orig).terms.filter(h => ids.includes(h.id) || (ids.includes('itch') && h.id === 'genital_itch'));
+    if (hits.length && hits.every(h => h.negated)) return false;
+    return supportsName(name, quote) || (name.toLowerCase() === 'insomnia' && supportsName(name, c.orig));
+  });
+}
+
+export function supportedSymptoms(ai: AiResult, utterances: string[]): AiSymptom[] {
+  const clauses = utterances.flatMap(patientClauses);
+  return ai.symptoms.filter(x => {
+    const q = ' ' + normalise(x.quote) + ' ';
+    return nameInContext(x.clinical_term, x.quote, clauses.filter(c => (' ' + c.norm + ' ').includes(q)));
+  });
+}
+
 /**
  * `said` is what she said; `lang` is the language she is answered in. `translated` is the same utterances in English
  * (by index, where they came): the word-list checks below only know Hindi and English, so for any other language
@@ -124,7 +157,7 @@ export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi', t
     return n.length >= 3 && spoken.includes(` ${n} `) ? q : undefined;
   };
 
-  const clauses = said.flatMap(splitClauses);
+  const clauses = said.flatMap(patientClauses);
   /** The clauses of hers that these words come from. */
   const clausesOf = (quote: string) => {
     const q = ` ${normalise(quote)} `;
@@ -140,11 +173,17 @@ export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi', t
     const clinical_term = english(s.clinical_term, 120);
     const quote = quoted(s.quote);
     if (!clinical_term || !quote) continue;
+    const contexts = clausesOf(quote);
+    if (!nameInContext(clinical_term, quote, contexts)) continue;
     // Not a complaint: something she says she does not have, or words the rules read only as an answer.
     const read = extract(quote, ['discharge']);
     if (read.terms.length ? read.terms.every((t) => t.negated) : Object.keys(read.slots).length > 0) continue;
     if (found.some((f) => f.symptom.clinical_term.toLowerCase() === clinical_term.toLowerCase())) continue;
-    const say = everydayName(s.say, lang);
+    const candidate = everydayName(s.say, lang);
+    const names = read.terms.flatMap(hit => Object.values(GLOSSARY_BY_ID.get(hit.id)?.say ?? {}));
+    if (/insomnia|sleep/i.test(clinical_term)) names.push('नींद न आना', 'नींद न आने', 'नींद नहीं आ रही', 'सो नहीं पा रही हूँ', 'आप सो नहीं पा रही');
+    if (clinical_term.toLowerCase() === 'headache') names.push('தலைவலி');
+    const say = candidate && [quote, ...names].some(name => normalise(name) === normalise(candidate)) ? candidate : undefined;
     found.push({ symptom: { clinical_term, her_phrase: english(s.her_phrase, 120) ?? clinical_term, quote, ...(say ? { say } : {}) }, raw: s });
   }
 
@@ -207,7 +246,7 @@ export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi', t
     const { answer: a, quote: q, say: spoken_ } = record(value);
     const quote = quoted(q);
     let answer = english(a, 120)?.replace(/[.\s]+$/, '') || undefined;
-    if (!answer || !quote || NOTHING_SAID.test(answer)) continue;
+    if (!answer || !quote || !clausesOf(quote).length || NOTHING_SAID.test(answer)) continue;
     if (answer.toLowerCase() === item.label_en.toLowerCase()) continue; // says nothing
     // Words that only name a complaint answer no further topic: reading them again would repeat it.
     const asked = ` ${normalise(quote)} `;
@@ -221,7 +260,17 @@ export function cleanAiResult(raw: unknown, said: string[], lang: Lang = 'hi', t
     if (!answer || (NEGATIVE.test(answer) && !negated)) continue;
     if (LENGTH_OF_TIME.test(answer) && !ABOUT_TIME.includes(id)) continue; // misfiled
     if (MUST_MENTION[id] && !hasAny(normalise(quote), MUST_MENTION[id]) && !(quoteEnglish && hasAny(normalise(quoteEnglish), MUST_MENTION[id]))) continue;
-    const say = replySentence(spoken_, lang, quote);
+    const candidate = replySentence(spoken_, lang, quote);
+    const rules = extract(quote).slots[id];
+    const literal = (words: string, source: string) => (' ' + normalise(source) + ' ').includes(' ' + normalise(words) + ' ');
+    const time = extract(quote).duration ?? (quoteEnglish && extract(quoteEnglish).duration);
+    const matchesDuration = time && new RegExp('^' + time.n + ' ' + time.unit + 's?$', 'i').test(answer);
+    const smell = id === 'D2' && negated && /^(no (foul )?(smell|odou?r))$/i.test(answer) && hasAny(normalise(quote), ['badboo', 'smell', 'बदबू']);
+    if (!literal(answer, quote) && !(quoteEnglish && literal(answer, quoteEnglish)) &&
+      rules?.answer_en.toLowerCase() !== answer.toLowerCase() && !matchesDuration && !smell) continue;
+    const hotBag = id === 'C7' && answer.toLowerCase() === 'hot water bag' && literal(answer, quote);
+    const say = candidate && (literal(candidate, quote) || candidate === rules?.say ||
+      (hotBag && candidate === 'आपने गरम पानी की थैली से सेंक किया है')) ? candidate : undefined;
     out.slots[id] = { answer, quote, ...(say ? { say } : {}) };
   }
   return out;

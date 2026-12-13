@@ -2,6 +2,8 @@
 // Uses the browser's Web Speech API (Chrome and Edge). With a Sarvam key, the browser still notices
 // when she starts, stops or interrupts, but her words come from Sarvam and its voice speaks: each turn
 // is recorded in page memory, sent once and dropped. Without a key nothing is recorded.
+import { privacyStop } from '../../../engine/machine';
+import { timing } from './timing';
 import { wordCount } from '../../../engine/extract';
 import { LANGUAGES, isCore, languageOf, recognitionCode, trustLanguage } from '../../../engine/languages';
 import { isHerSpeech, stripEcho } from './echo';
@@ -362,12 +364,18 @@ export class VoiceIO {
   }
 
   private emit(heard: string) {
+    timing('endpoint', Date.now() - (heard ? this.lastResultAt : this.lastVoiceAt));
     const text = heard.replace(/\s+/g, ' ').trim();
     const interrupted = this.barged;
     this.finals = [];
     this.interim = '';
     this.barged = false;
     // An interrupted reply has no recording (it would hold the app's voice): the browser's text is used.
+    if (privacyStop(text)) {
+      this.dropClip();
+      this.events.onUtterance(text, interrupted);
+      return;
+    }
     const voiced = this.voicedMs >= VOICED_CLIP_MS;
     const clip = interrupted || !voiced ? undefined : this.clip;
     if (!clip) this.clip?.discard();
@@ -379,8 +387,9 @@ export class VoiceIO {
     }
     const current = this.langKey;
     const lang = this.autoLang ? 'auto' : current;
-    const better: Promise<Heard | null> = clip ? clip.finish().then((pieces) => transcribe(pieces, lang)) : Promise.resolve(null);
     const generation = this.generation;
+    const active = () => generation === this.generation;
+    const better: Promise<Heard | null> = clip ? clip.finish().then((pieces) => active() ? transcribe(pieces, lang, active) : null) : Promise.resolve(null);
     this.pending++;
     // One after another, so replies stay in the order she said them.
     this.turns = this.turns.then(async () => {
